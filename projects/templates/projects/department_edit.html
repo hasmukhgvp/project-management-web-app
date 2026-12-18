@@ -1,0 +1,31 @@
+{% extends 'projects/base.html' %}
+
+{% block title %}Edit Department | GV Project Allocation System{% endblock %}
+
+{% block content %}
+<div class="card" style="max-width:560px;">
+  <h1 class="page-title">Edit Department: {{ department.code }}</h1>
+  <form method="post">
+    {% csrf_token %}
+    <div class="form-group">
+      <label>Department Code</label>
+      {{ form.code }}
+      {% if form.code.errors %}<div class="alert alert-danger">{{ form.code.errors }}</div>{% endif %}
+    </div>
+    <div class="form-group">
+      <label>Department Name</label>
+      {{ form.name }}
+      {% if form.name.errors %}<div class="alert alert-danger">{{ form.name.errors }}</div>{% endif %}
+    </div>
+    <div class="form-group">
+      <label class="checkbox-item" for="{{ form.is_active.id_for_label }}">
+        {{ form.is_active }} <span>Active</span>
+      </label>
+    </div>
+    <div style="display:flex; gap:0.75rem;">
+      <button type="submit" class="btn btn-primary">Save Changes</button>
+      <a href="{% url 'projects:department_list' %}" class="btn btn-secondary">Cancel</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

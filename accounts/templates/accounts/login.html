@@ -1,0 +1,41 @@
+{% extends "projects/base.html" %}
+{% load static %}
+{% block title %}Sign In | GV Project Allocation System{% endblock %}
+{% block auth_content %}
+<div class="auth-card">
+  <div style="text-align:center; margin-bottom:1.25rem;">
+    <img src="{% static 'projects/images/gujarat-vidyapith-logo.png' %}" alt="Gujarat Vidyapith" class="auth-logo" />
+    <div style="font-size:1.5rem; font-weight:700; color:var(--ink);">Gujarat Vidyapith</div>
+    <div style="font-size:0.9rem; color:var(--muted); margin:0.2rem 0;">University Project Portal</div>
+    <div style="font-size:1rem; font-weight:600; color:var(--accent-strong);">Project Management &amp; Guide Allocation System</div>
+  </div>
+
+  <form method="post" action="{% url 'accounts:login' %}">
+    {% csrf_token %}
+    <div class="form-group">
+      <label for="id_username">Username, Enrollment No, or Email</label>
+      <input id="id_username" type="text" name="username" placeholder="e.g. admin@gujaratvidyapith.org or 202301234" required autofocus />
+    </div>
+    <div class="form-group">
+      <label for="id_password">Password</label>
+      <input id="id_password" type="password" name="password" placeholder="Enter your password" required />
+    </div>
+    <button type="submit" class="btn btn-primary btn-block">Sign In</button>
+  </form>
+
+  <div style="display:flex; justify-content:space-between; align-items:center; margin-top:0.9rem; font-size:0.86rem;">
+    <a href="{% url 'accounts:password_reset_request' %}" style="color:var(--accent-strong);">Forgot password?</a>
+    {% if enable_student_registration %}
+      <span>New student? <a href="{% url 'accounts:register' %}" style="color:var(--accent-strong); font-weight:600;">Register here →</a></span>
+    {% endif %}
+  </div>
+
+  {% if enable_google_login and google_url %}
+    <div style="text-align:center; margin:1rem 0 0.75rem; color:var(--muted); font-size:0.82rem;">── or ──</div>
+    <a href="{{ google_url }}" class="btn btn-secondary btn-block">🌐 Sign in with Google</a>
+    <div style="text-align:center; margin-top:0.5rem; font-size:0.78rem; color:var(--muted);">
+      Use your official <code>@gujaratvidyapith.org</code> account
+    </div>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,129 @@
+{% extends 'projects/base.html' %}
+
+{% block title %}Dashboard | GV CS Project Management{% endblock %}
+
+{% block content %}
+<div class="card-header" style="margin-bottom:1rem;">
+  <div>
+    <h1 class="page-title" style="margin-bottom:0.2rem;">Project Allocation Dashboard</h1>
+    <p class="caption" style="margin-bottom:0;">
+      Gujarat Vidyapith · {% if current_dept %}{{ current_dept.name }}{% else %}All Departments{% endif %}
+    </p>
+  </div>
+  <div style="display:flex; gap:0.6rem; flex-wrap:wrap; align-items:center;">
+    {% if departments %}
+      <form method="get" style="display:flex; gap:0.4rem; align-items:center;">
+        <select name="dept" onchange="this.form.submit()" style="width:auto; min-width:190px; padding:0.42rem 0.65rem;">
+          <option value="">All Departments</option>
+          {% for d in departments %}
+            <option value="{{ d.id }}" {% if selected_dept == d.id|stringformat:'s' %}selected{% endif %}>{{ d.code }} · {{ d.name }}</option>
+          {% endfor %}
+        </select>
+      </form>
+    {% endif %}
+    <a href="{% url 'projects:allocation_panel' %}{% if selected_dept %}?dept={{ selected_dept }}{% endif %}" class="btn btn-primary">🔀 Run Allocation</a>
+    <a href="{% url 'projects:allocation_report' %}{% if selected_dept %}?dept={{ selected_dept }}{% endif %}" class="btn btn-secondary">🖨️ Printable Report</a>
+  </div>
+</div>
+
+<div class="metrics-grid">
+  <div class="metric-card">
+    <small>Total Students</small>
+    <div class="metric-val">{{ total_students }}</div>
+    <div class="metric-sub">{{ assigned_students }} assigned · {{ unassigned_students }} unassigned</div>
+  </div>
+  <div class="metric-card">
+    <small>Active Faculties</small>
+    <div class="metric-val">{{ active_faculty_count }}</div>
+    <div class="metric-sub">{{ total_faculty_count }} total faculty profiles</div>
+  </div>
+  <div class="metric-card">
+    <small>Specialization Match Rate</small>
+    <div class="metric-val">{{ match_rate }}%</div>
+    <div class="metric-sub">{{ matched_students }} matched · {{ fallback_students }} fallback</div>
+  </div>
+  <div class="metric-card">
+    <small>Manual Overrides</small>
+    <div class="metric-val">{{ manual_students }}</div>
+    <div class="metric-sub">Set manually by coordinator</div>
+  </div>
+</div>
+
+<div class="two-col-grid">
+  <div class="card" style="grid-column: span 1;">
+    <div class="card-header">
+      <h2 class="section-title" style="margin:0;">Faculty Workload Balance</h2>
+      <a href="{% url 'projects:faculty_list' %}" class="btn btn-secondary btn-sm">Manage Faculties</a>
+    </div>
+    {% if faculties %}
+      <div class="table-wrap" style="margin-bottom:0;">
+        <table>
+          <thead>
+            <tr>
+              <th>Faculty</th>
+              <th>Specializations</th>
+              <th>Status</th>
+              <th style="width:160px;">Assigned Load</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for faculty in faculties %}
+            <tr>
+              <td>
+                <div style="font-weight:600;">{{ faculty.name }}</div>
+                <div style="font-size:0.78rem; color:var(--muted);">
+                  {{ faculty.employee_id }}{% if faculty.department %} · {{ faculty.department.code }}{% endif %} · {{ faculty.designation }}
+                </div>
+              </td>
+              <td>
+                {% for tech in faculty.specializations.all %}
+                  <span class="badge badge-tech">{{ tech.name }}</span>
+                {% empty %}
+                  <span style="color:var(--muted); font-size:0.8rem;">None listed</span>
+                {% endfor %}
+              </td>
+              <td>
+                {% if faculty.is_active %}
+                  <span class="badge badge-active">Active</span>
+                {% else %}
+                  <span class="badge badge-inactive">Inactive</span>
+                {% endif %}
+              </td>
+              <td>
+                <div style="display:flex; align-items:center; gap:0.5rem;">
+                  <div class="progress-track">
+                    <div class="progress-fill" style="width: {% widthratio faculty.student_count max_load 100 %}%"></div>
+                  </div>
+                  <strong>{{ faculty.student_count }}</strong>
+                </div>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p class="caption" style="margin-bottom:0;">No faculty profiles added yet. Add or import faculties to begin.</p>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <h2 class="section-title">Recent Allocation Runs</h2>
+    {% if recent_runs %}
+      <div style="display:flex; flex-direction:column; gap:0.75rem;">
+        {% for run in recent_runs %}
+          <div style="padding-bottom:0.75rem; border-bottom:1px solid #ede2d1;">
+            <div style="display:flex; justify-content:space-between; font-weight:600; font-size:0.88rem;">
+              <span>{{ run.get_mode_display }}</span>
+              <span style="color:var(--muted); font-weight:400;">{{ run.created_at|date:"d M, H:i" }}</span>
+            </div>
+            <div style="font-size:0.84rem; color:var(--muted); margin-top:0.25rem;">{{ run.notes }}</div>
+          </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p class="caption" style="margin-bottom:0;">No allocations have been executed yet.</p>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

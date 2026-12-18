@@ -1,0 +1,43 @@
+{% extends 'projects/base.html' %}
+
+{% block title %}Edit My Project | GV CS Project Management{% endblock %}
+
+{% block content %}
+<div class="card" style="max-width:720px;">
+  <h1 class="page-title">My Project Topic &amp; Technologies</h1>
+  <p class="caption">Specify your project title and subject/technologies. Leave technologies unchecked if undecided.</p>
+
+  {% if student.is_locked %}
+    <div class="alert alert-warning">Your assignment is locked by the coordinator and can no longer be modified.</div>
+    <a href="{% url 'projects:dashboard' %}" class="btn btn-secondary">Back to Dashboard</a>
+  {% else %}
+    <form method="post">
+      {% csrf_token %}
+      <div class="form-group">
+        <label>Project Title</label>
+        {{ form.project_title }}
+      </div>
+      <div class="form-group">
+        <label>Project Description</label>
+        {{ form.project_description }}
+      </div>
+      <div class="form-group">
+        <label>Technologies / Subjects</label>
+        <div class="checkbox-grid">
+          {% for checkbox in form.technologies %}
+            <label class="checkbox-item" for="{{ checkbox.id_for_label }}">
+              {{ checkbox.tag }} <span>{{ checkbox.choice_label }}</span>
+            </label>
+          {% empty %}
+            <span class="caption">No technologies defined yet.</span>
+          {% endfor %}
+        </div>
+      </div>
+      <div style="display:flex; gap:0.75rem;">
+        <button type="submit" class="btn btn-primary">Save Project Details</button>
+        <a href="{% url 'projects:dashboard' %}" class="btn btn-secondary">Cancel</a>
+      </div>
+    </form>
+  {% endif %}
+</div>
+{% endblock %}

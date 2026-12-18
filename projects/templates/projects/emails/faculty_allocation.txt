@@ -1,0 +1,12 @@
+Dear {{ faculty.name }} ({{ faculty.employee_id }}),
+
+The following {{ students|length }} student(s) have been allocated to you for project guidance{% if department %} in {{ department.name }}{% endif %}.
+An Excel file ({{ faculty.employee_id }}_allocated_students.xlsx) with complete details is attached to this email.
+
+Allocated Students:
+{% for s in students %}- {{ s.enrollment_no }} | {{ s.name }} | {{ s.program }} Sem {{ s.semester }} | Project: {{ s.project_title|default:"-" }} | Tech: {% for t in s.technologies.all %}{{ t.name }}{% if not forloop.last %}, {% endif %}{% empty %}Undefined{% endfor %} | Type: {{ s.get_allocation_status_display }}
+{% endfor %}
+
+Regards,
+Project Allocation System
+Gujarat Vidyapith

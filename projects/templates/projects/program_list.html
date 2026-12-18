@@ -1,0 +1,137 @@
+{% extends 'projects/base.html' %}
+
+{% block title %}Programmes &amp; Semesters | GV CS Project Management{% endblock %}
+
+{% block content %}
+<h1 class="page-title">Programmes &amp; Semesters</h1>
+<p class="caption">Manage academic programmes and active semesters shown on the student registration form.</p>
+
+<div class="two-col-grid">
+  <div class="card">
+    <h2 class="section-title">Add Programme</h2>
+    <form method="post">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="create_program" />
+      <div class="form-group">
+        <label>Department</label>
+        {{ program_form.department }}
+      </div>
+      <div class="form-grid">
+        <div class="form-group">
+          <label>Programme Code</label>
+          {{ program_form.code }}
+          {% if program_form.code.errors %}<div class="alert alert-danger">{{ program_form.code.errors }}</div>{% endif %}
+        </div>
+        <div class="form-group">
+          <label>Total Semesters</label>
+          {{ program_form.total_semesters }}
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Programme Name</label>
+        {{ program_form.name }}
+      </div>
+      <div class="form-group">
+        <label class="checkbox-item" for="{{ program_form.is_active.id_for_label }}">
+          {{ program_form.is_active }} <span>Active (visible in student registration)</span>
+        </label>
+      </div>
+      <div class="form-group">
+        <label class="checkbox-item" for="{{ program_form.auto_create_semesters.id_for_label }}">
+          {{ program_form.auto_create_semesters }} <span>{{ program_form.auto_create_semesters.label }}</span>
+        </label>
+      </div>
+      <button type="submit" class="btn btn-primary btn-block">+ Add Programme</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2 class="section-title">Add Semester to Programme</h2>
+    <form method="post">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="create_semester" />
+      <div class="form-group">
+        <label>Department</label>
+        {{ program_form.department }}
+      </div>
+      <div class="form-grid">
+        <div class="form-group">
+          <label>Programme</label>
+          {{ semester_form.program }}
+        </div>
+        <div class="form-group">
+          <label>Semester Number</label>
+          {{ semester_form.number }}
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Label (optional)</label>
+        {{ semester_form.label }}
+      </div>
+      <div class="form-group">
+        <label class="checkbox-item" for="{{ semester_form.is_active.id_for_label }}">
+          {{ semester_form.is_active }} <span>Active (visible in student registration)</span>
+        </label>
+      </div>
+      <button type="submit" class="btn btn-secondary btn-block" {% if not programs %}disabled{% endif %}>+ Add Semester</button>
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  <h2 class="section-title">Configured Programmes ({{ programs|length }})</h2>
+  {% if programs %}
+    <div style="display:flex; flex-direction:column; gap:1rem;">
+      {% for prog in programs %}
+      <div style="border:1px solid var(--border); border-radius:12px; padding:1rem; background:#fff;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem; margin-bottom:0.6rem;">
+          <div>
+            <strong style="font-size:1.02rem;">{{ prog.code }} · {{ prog.name }}</strong>
+            {% if prog.department %}<span class="badge badge-tech" style="margin-left:0.4rem;">{{ prog.department.code }}</span>{% endif %}
+            <span class="badge badge-tech" style="margin-left:0.4rem;">{{ prog.total_semesters }} Semesters</span>
+            {% if prog.is_active %}
+              <span class="badge badge-active">Active</span>
+            {% else %}
+              <span class="badge badge-inactive">Inactive</span>
+            {% endif %}
+          </div>
+          <div style="display:flex; gap:0.4rem; flex-wrap:wrap;">
+            <a href="{% url 'projects:program_edit' prog.pk %}" class="btn btn-secondary btn-sm">Edit</a>
+            <form method="post" action="{% url 'projects:program_toggle_active' prog.pk %}" style="display:inline;">
+              {% csrf_token %}
+              <button type="submit" class="btn btn-secondary btn-sm">{% if prog.is_active %}Disable{% else %}Enable{% endif %}</button>
+            </form>
+            <form method="post" action="{% url 'projects:program_delete' prog.pk %}" style="display:inline;" onsubmit="return confirm('Delete programme {{ prog.code }} and its semesters?');">
+              {% csrf_token %}
+              <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+            </form>
+          </div>
+        </div>
+
+        <div style="display:flex; flex-wrap:wrap; gap:0.5rem;">
+          {% for sem in prog.semesters.all %}
+            <div style="display:inline-flex; align-items:center; gap:0.35rem; border:1px solid var(--border); border-radius:999px; padding:0.25rem 0.6rem; background:{% if sem.is_active %}#fcf9f2{% else %}#f3f4f6{% endif %}; font-size:0.82rem;">
+              <span>{{ sem.display_name }}</span>
+              <form method="post" action="{% url 'projects:semester_toggle_active' sem.pk %}" style="display:inline;">
+                {% csrf_token %}
+                <button type="submit" style="border:none; background:none; cursor:pointer; font-size:0.78rem; color:var(--accent-strong); padding:0;" title="Toggle active">
+                  {% if sem.is_active %}✓{% else %}○{% endif %}
+                </button>
+              </form>
+              <form method="post" action="{% url 'projects:semester_delete' sem.pk %}" style="display:inline;">
+                {% csrf_token %}
+                <button type="submit" style="border:none; background:none; cursor:pointer; font-size:0.78rem; color:#dc2626; padding:0;" title="Remove semester">×</button>
+              </form>
+            </div>
+          {% empty %}
+            <span class="caption" style="margin-bottom:0;">No individual semesters added (registration defaults to 1–{{ prog.total_semesters }}).</span>
+          {% endfor %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <p class="caption" style="margin-bottom:0;">No programmes added yet. Add a programme above.</p>
+  {% endif %}
+</div>
+{% endblock %}

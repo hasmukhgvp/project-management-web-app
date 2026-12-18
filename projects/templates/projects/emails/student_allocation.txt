@@ -1,0 +1,23 @@
+Dear {{ student.name }} ({{ student.enrollment_no }}),
+
+Your project guide has been assigned on the Gujarat Vidyapith Project Allocation Portal.
+
+Student & Project Details:
+- Department: {% if department %}{{ department.name }}{% else %}-{% endif %}
+- Programme & Semester: {{ student.program }} (Semester {{ student.semester }})
+- Project Title: {{ student.project_title|default:"Not specified yet" }}
+- Technologies: {% for t in student.technologies.all %}{{ t.name }}{% if not forloop.last %}, {% endif %}{% empty %}Undefined (Randomly Assigned){% endfor %}
+
+Assigned Faculty Guide Details:
+- Name: {{ faculty.name }} ({{ faculty.employee_id }})
+- Designation: {{ faculty.designation }}
+- Department: {% if faculty.department %}{{ faculty.department.name }}{% else %}-{% endif %}
+- Email: {{ faculty.email|default:"Not listed" }}
+- Specializations: {% for t in faculty.specializations.all %}{{ t.name }}{% if not forloop.last %}, {% endif %}{% empty %}General{% endfor %}
+- Allocation Type: {{ student.get_allocation_status_display }}
+
+Please reach out to your assigned faculty guide to begin your project work.
+
+Regards,
+Project Allocation System
+Gujarat Vidyapith

@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<body style="margin:0; padding:24px; background-color:#f7f3eb; font-family:'Inter', Arial, sans-serif; color:#3e3122;">
+  <div style="max-width:720px; margin:0 auto; background:#fffdf5; border:1px solid #d8c3a5; border-radius:12px; overflow:hidden;">
+    <div style="background:#5b381d; color:#ffffff; padding:18px 24px;">
+      <div style="font-size:18px; font-weight:700;">Gujarat Vidyapith</div>
+      <div style="font-size:13px; color:#f8efe4;">Faculty Project Guidance Allocation ({{ students|length }} Students)</div>
+    </div>
+
+    <div style="padding:22px 24px; font-size:14px; line-height:1.55;">
+      <p style="margin-top:0;">Dear <strong>{{ faculty.name }}</strong> (<code>{{ faculty.employee_id }}</code>),</p>
+      <p>
+        The following <strong>{{ students|length }} student(s)</strong> have been allocated to your guidance{% if department %} under <strong>{{ department.name }}</strong>{% endif %}.
+        The complete list is also attached as an Excel workbook (<code>{{ faculty.employee_id }}_allocated_students.xlsx</code>).
+      </p>
+
+      <table style="width:100%; border-collapse:collapse; margin:16px 0; font-size:13px; border:1px solid #d8c3a5;">
+        <thead>
+          <tr style="background:#f5ede0; color:#5b381d;">
+            <th style="padding:8px; text-align:left; border-bottom:1px solid #d8c3a5;">Enrollment</th>
+            <th style="padding:8px; text-align:left; border-bottom:1px solid #d8c3a5;">Student</th>
+            <th style="padding:8px; text-align:left; border-bottom:1px solid #d8c3a5;">Programme</th>
+            <th style="padding:8px; text-align:left; border-bottom:1px solid #d8c3a5;">Project Title</th>
+            <th style="padding:8px; text-align:left; border-bottom:1px solid #d8c3a5;">Technologies</th>
+            <th style="padding:8px; text-align:left; border-bottom:1px solid #d8c3a5;">Type</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for s in students %}
+          <tr>
+            <td style="padding:7px 8px; border-bottom:1px solid #ede2d1;"><strong>{{ s.enrollment_no }}</strong></td>
+            <td style="padding:7px 8px; border-bottom:1px solid #ede2d1;">{{ s.name }}{% if s.email %}<br /><span style="color:#705d48; font-size:12px;">{{ s.email }}</span>{% endif %}</td>
+            <td style="padding:7px 8px; border-bottom:1px solid #ede2d1;">{{ s.program }} (Sem {{ s.semester }})</td>
+            <td style="padding:7px 8px; border-bottom:1px solid #ede2d1;">{{ s.project_title|default:"-" }}</td>
+            <td style="padding:7px 8px; border-bottom:1px solid #ede2d1;">{% for t in s.technologies.all %}{{ t.name }}{% if not forloop.last %}, {% endif %}{% empty %}<em>Undefined</em>{% endfor %}</td>
+            <td style="padding:7px 8px; border-bottom:1px solid #ede2d1;">{{ s.get_allocation_status_display }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+
+      <p style="margin-bottom:0; color:#705d48; font-size:13px;">
+        <strong>Gujarat Vidyapith · Project Allocation System</strong>
+      </p>
+    </div>
+  </div>
+</body>
+</html>

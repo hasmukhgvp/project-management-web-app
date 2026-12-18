@@ -1,0 +1,90 @@
+{% extends 'projects/base.html' %}
+
+{% block title %}Faculty Workspace | GV CS Project Management{% endblock %}
+
+{% block content %}
+<h1 class="page-title">Faculty Project Guidance Workspace</h1>
+<p class="caption">Students assigned to your guidance — Gujarat Vidyapith{% if faculty and faculty.department %} ({{ faculty.department.name }}){% endif %}</p>
+
+{% if faculty %}
+  <div class="metrics-grid">
+    <div class="metric-card">
+      <small>Faculty ID</small>
+      <div class="metric-val" style="font-size:1.35rem;">{{ faculty.employee_id }}</div>
+      <div class="metric-sub">{{ faculty.designation }}</div>
+    </div>
+    <div class="metric-card">
+      <small>Assigned Students</small>
+      <div class="metric-val">{{ assigned_students|length }}</div>
+      <div class="metric-sub">Current academic cycle</div>
+    </div>
+    <div class="metric-card">
+      <small>Specializations</small>
+      <div style="margin-top:0.35rem;">
+        {% for tech in faculty.specializations.all %}
+          <span class="badge badge-tech">{{ tech.name }}</span>
+        {% empty %}
+          <span class="caption">None listed</span>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2 class="section-title">Assigned Students</h2>
+    {% if assigned_students %}
+      <div class="table-wrap" style="margin-bottom:0;">
+        <table>
+          <thead>
+            <tr>
+              <th>Enrollment No</th>
+              <th>Student Name</th>
+              <th>Programme</th>
+              <th>Project Title</th>
+              <th>Technologies</th>
+              <th>Assignment Type</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for student in assigned_students %}
+            <tr>
+              <td><strong>{{ student.enrollment_no }}</strong></td>
+              <td>
+                <div><strong>{{ student.name }}</strong></div>
+                {% if student.email %}<div style="font-size:0.78rem; color:var(--muted);">{{ student.email }}</div>{% endif %}
+              </td>
+              <td>{{ student.program }} (Sem {{ student.semester }})</td>
+              <td>{{ student.project_title|default:"Not defined yet" }}</td>
+              <td>
+                {% for tech in student.technologies.all %}
+                  <span class="badge badge-tech">{{ tech.name }}</span>
+                {% empty %}
+                  <span style="color:var(--muted); font-size:0.82rem;"><em>Undefined</em></span>
+                {% endfor %}
+              </td>
+              <td>
+                {% if student.allocation_status == 'MATCHED' %}
+                  <span class="badge badge-matched">Specialization Matched</span>
+                {% elif student.allocation_status == 'RANDOM_FALLBACK' %}
+                  <span class="badge badge-fallback">Random Fallback</span>
+                {% else %}
+                  <span class="badge badge-manual">Manual</span>
+                {% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p class="caption" style="margin-bottom:0;">No students have been assigned to you yet.</p>
+    {% endif %}
+  </div>
+{% else %}
+  <div class="card">
+    <p class="caption" style="margin-bottom:0;">
+      No faculty profile is linked to <strong>{{ user.email }}</strong> yet. Ask the department coordinator to link your profile.
+    </p>
+  </div>
+{% endif %}
+{% endblock %}

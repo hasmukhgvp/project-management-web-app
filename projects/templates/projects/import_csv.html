@@ -1,0 +1,44 @@
+{% extends 'projects/base.html' %}
+
+{% block title %}{{ title }} | GV CS Project Management{% endblock %}
+
+{% block content %}
+<div class="card" style="max-width:640px;">
+  <h1 class="page-title">{{ title }}</h1>
+  <p class="caption">
+    Upload an <strong>Excel (.xlsx)</strong> workbook or <strong>CSV (.csv)</strong> file.<br />
+    Expected columns: <code>{{ expected_columns }}</code><br />
+    Multiple technologies/specializations can be separated by semicolons (<code>;</code>).<br />
+    Letter case differences, common aliases/synonyms, and minor spelling mistakes are matched automatically.
+  </p>
+
+  <div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-bottom:1rem;">
+    <a href="{% url sample_xlsx_url_name %}" class="btn btn-secondary btn-sm">⬇️ Download Sample Excel (.xlsx)</a>
+    <a href="{% url sample_url_name %}" class="btn btn-secondary btn-sm">⬇️ Download Sample CSV</a>
+  </div>
+
+  <form method="post" enctype="multipart/form-data">
+    {% csrf_token %}
+    <div class="form-group">
+      <label>Select Excel (.xlsx) or CSV File</label>
+      {{ form.csv_file }}
+      {% if form.csv_file.errors %}<div class="alert alert-danger" style="margin-top:0.5rem;">{{ form.csv_file.errors }}</div>{% endif %}
+    </div>
+    <div class="form-group">
+      <label>{{ form.default_department.label }}</label>
+      {{ form.default_department }}
+    </div>
+    {% if show_create_missing_option %}
+      <div class="form-group">
+        <label class="checkbox-item" for="{{ form.create_missing_techs.id_for_label }}">
+          {{ form.create_missing_techs }} <span>{{ form.create_missing_techs.label }}</span>
+        </label>
+      </div>
+    {% endif %}
+    <div style="display:flex; gap:0.75rem;">
+      <button type="submit" class="btn btn-primary">⬆️ Upload &amp; Import</button>
+      <a href="{% url back_url_name %}" class="btn btn-secondary">Back</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

@@ -1,0 +1,99 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}Project Allocation System | Gujarat Vidyapith{% endblock %}</title>
+  <link rel="stylesheet" href="{% static 'projects/css/gvp.css' %}" />
+  {% block extra_head %}{% endblock %}
+</head>
+<body>
+{% if user.is_authenticated %}
+  <div class="mobile-topbar no-print">
+    <span><strong>🎓 GV Project Allocator</strong></span>
+    <button type="button" class="sidebar-btn" style="width:auto; padding:0.3rem 0.75rem;" onclick="document.getElementById('gvp-sidebar').classList.toggle('open')">Menu</button>
+  </div>
+  <div class="app-shell">
+    <aside id="gvp-sidebar" class="sidebar no-print">
+      <div>
+        <div class="sidebar-brand">Project Allocation System</div>
+        <div class="sidebar-user">{{ user.full_name|default:user.username }} · {{ gvp_role|default:"User" }}</div>
+
+        {% if gvp_role == "Administrator" %}
+          <form method="post" action="{% url 'accounts:switch_view' %}" style="margin-bottom:0.75rem;">
+            {% csrf_token %}
+            <label for="active_view_select" style="color:#f8efe4; font-size:0.78rem; margin-bottom:0.25rem;">👁️ View as</label>
+            <select id="active_view_select" name="active_view" class="sidebar-select" onchange="this.form.submit()">
+              <option value="Administrator" {% if gvp_active_view == "Administrator" %}selected{% endif %}>Administrator</option>
+              <option value="Faculty" {% if gvp_active_view == "Faculty" %}selected{% endif %}>Faculty</option>
+            </select>
+          </form>
+        {% endif %}
+
+        {% if gvp_active_view == "Administrator" or gvp_active_view == "Coordinator" %}
+          <div class="sidebar-caption">Manages faculties, students, technologies &amp; balanced allocation.</div>
+        {% elif gvp_active_view == "Faculty" %}
+          <div class="sidebar-caption">View students assigned to your guidance.</div>
+        {% elif gvp_active_view == "Student" %}
+          <div class="sidebar-caption">Manage your project topic &amp; check guide assignment.</div>
+        {% endif %}
+
+        <nav class="sidebar-nav">
+          <a href="{% url 'projects:dashboard' %}" class="nav-link {% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}">📊 Dashboard</a>
+
+          {% if gvp_active_view == "Administrator" or gvp_active_view == "Coordinator" %}
+            <a href="{% url 'projects:allocation_panel' %}" class="nav-link {% if 'allocation' in request.resolver_match.url_name or 'allocate' in request.path %}active{% endif %}">🔀 Allocate Projects</a>
+            <a href="{% url 'projects:student_list' %}" class="nav-link {% if 'student' in request.resolver_match.url_name %}active{% endif %}">🎓 Students</a>
+            <a href="{% url 'projects:faculty_list' %}" class="nav-link {% if 'faculty' in request.resolver_match.url_name %}active{% endif %}">👩‍🏫 Faculties</a>
+            <a href="{% url 'projects:technology_list' %}" class="nav-link {% if 'technology' in request.resolver_match.url_name %}active{% endif %}">🏷️ Technologies</a>
+            <a href="{% url 'projects:department_list' %}" class="nav-link {% if 'department' in request.resolver_match.url_name %}active{% endif %}">🏢 Departments</a>
+            <a href="{% url 'projects:program_list' %}" class="nav-link {% if 'program' in request.resolver_match.url_name or 'semester' in request.resolver_match.url_name %}active{% endif %}">🏛️ Programmes</a>
+          {% elif gvp_active_view == "Student" %}
+            <a href="{% url 'projects:student_self_project' %}" class="nav-link {% if request.resolver_match.url_name == 'student_self_project' %}active{% endif %}">📝 My Project</a>
+          {% endif %}
+
+          <a href="{% url 'accounts:profile' %}" class="nav-link {% if request.resolver_match.url_name == 'profile' %}active{% endif %}">👤 Profile &amp; Password</a>
+        </nav>
+
+        <form method="post" action="{% url 'accounts:logout' %}">
+          {% csrf_token %}
+          <button type="submit" class="sidebar-btn">Sign out</button>
+        </form>
+      </div>
+
+      <div class="sidebar-footer">
+        <div class="sidebar-footer-brand">🎓 Gujarat Vidyapith</div>
+        <div class="sidebar-footer-sub">Multi-Department Portal</div>
+        <div class="sidebar-footer-copy">© 2026 · Project Allocation System</div>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <div class="container-inner">
+        {% if messages %}
+          <div class="no-print">
+            {% for message in messages %}
+              <div class="alert alert-{{ message.tags|default:'info' }}">{{ message }}</div>
+            {% endfor %}
+          </div>
+        {% endif %}
+        {% block content %}{% endblock %}
+      </div>
+    </main>
+  </div>
+{% else %}
+  <main class="auth-wrap">
+    <div style="width:100%; max-width:520px;">
+      {% if messages %}
+        {% for message in messages %}
+          <div class="alert alert-{{ message.tags|default:'info' }}">{{ message }}</div>
+        {% endfor %}
+      {% endif %}
+      {% block auth_content %}{% endblock %}
+    </div>
+  </main>
+{% endif %}
+{% block extra_scripts %}{% endblock %}
+</body>
+</html>

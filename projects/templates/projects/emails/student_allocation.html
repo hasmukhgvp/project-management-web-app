@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<body style="margin:0; padding:24px; background-color:#f7f3eb; font-family:'Inter', Arial, sans-serif; color:#3e3122;">
+  <div style="max-width:600px; margin:0 auto; background:#fffdf5; border:1px solid #d8c3a5; border-radius:12px; overflow:hidden;">
+    <div style="background:#5b381d; color:#ffffff; padding:18px 24px;">
+      <div style="font-size:18px; font-weight:700;">Gujarat Vidyapith</div>
+      <div style="font-size:13px; color:#f8efe4;">Project Allocation Notification</div>
+    </div>
+
+    <div style="padding:22px 24px; font-size:14px; line-height:1.55;">
+      <p style="margin-top:0;">Dear <strong>{{ student.name }}</strong> (<code>{{ student.enrollment_no }}</code>),</p>
+      <p>Your project guide has been assigned. Please find your project and guide details below:</p>
+
+      <h3 style="color:#5b381d; font-size:15px; border-bottom:2px solid #8f5c32; padding-bottom:4px;">Assigned Faculty Guide</h3>
+      <table style="width:100%; border-collapse:collapse; margin-bottom:16px; font-size:14px;">
+        <tr><td style="padding:6px 0; color:#705d48; width:150px;">Faculty Name</td><td style="padding:6px 0;"><strong>{{ faculty.name }}</strong> ({{ faculty.employee_id }})</td></tr>
+        <tr><td style="padding:6px 0; color:#705d48;">Designation</td><td style="padding:6px 0;">{{ faculty.designation }}</td></tr>
+        <tr><td style="padding:6px 0; color:#705d48;">Department</td><td style="padding:6px 0;">{% if faculty.department %}{{ faculty.department.name }}{% else %}-{% endif %}</td></tr>
+        <tr><td style="padding:6px 0; color:#705d48;">Email</td><td style="padding:6px 0;">{{ faculty.email|default:"Not listed" }}</td></tr>
+        <tr><td style="padding:6px 0; color:#705d48;">Specializations</td><td style="padding:6px 0;">{% for t in faculty.specializations.all %}{{ t.name }}{% if not forloop.last %}, {% endif %}{% empty %}General{% endfor %}</td></tr>
+      </table>
+
+      <h3 style="color:#5b381d; font-size:15px; border-bottom:2px solid #8f5c32; padding-bottom:4px;">Your Project Summary</h3>
+      <table style="width:100%; border-collapse:collapse; margin-bottom:16px; font-size:14px;">
+        <tr><td style="padding:6px 0; color:#705d48; width:150px;">Programme</td><td style="padding:6px 0;">{{ student.program }} (Semester {{ student.semester }})</td></tr>
+        <tr><td style="padding:6px 0; color:#705d48;">Project Title</td><td style="padding:6px 0;">{{ student.project_title|default:"Not specified yet" }}</td></tr>
+        <tr><td style="padding:6px 0; color:#705d48;">Technologies</td><td style="padding:6px 0;">{% for t in student.technologies.all %}{{ t.name }}{% if not forloop.last %}, {% endif %}{% empty %}Undefined (Randomly Assigned){% endfor %}</td></tr>
+        <tr><td style="padding:6px 0; color:#705d48;">Allocation Type</td><td style="padding:6px 0;">{{ student.get_allocation_status_display }}</td></tr>
+      </table>
+
+      <p style="margin-bottom:0; color:#705d48; font-size:13px;">
+        Please contact your faculty guide to coordinate next steps.<br />
+        <strong>Gujarat Vidyapith · Project Allocation System</strong>
+      </p>
+    </div>
+  </div>
+</body>
+</html>

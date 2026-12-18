@@ -1,0 +1,154 @@
+{% extends 'projects/base.html' %}
+
+{% block title %}Balanced Allocation | GV CS Project Management{% endblock %}
+
+{% block content %}
+<div class="card-header" style="margin-bottom:1rem;">
+  <div>
+    <h1 class="page-title" style="margin-bottom:0.2rem;">Balanced Faculty–Student Allocation</h1>
+    <p class="caption" style="margin-bottom:0;">
+      Strict equal-balance assignment · {% if current_dept %}{{ current_dept.name }}{% else %}All Departments{% endif %}
+    </p>
+  </div>
+  <div style="display:flex; gap:0.6rem; flex-wrap:wrap; align-items:center;">
+    {% if departments %}
+      <form method="get" style="display:flex; gap:0.4rem; align-items:center;">
+        <select name="dept" onchange="this.form.submit()" style="width:auto; min-width:190px; padding:0.42rem 0.65rem;">
+          {% for d in departments %}
+            <option value="{{ d.id }}" {% if selected_dept == d.id|stringformat:'s' %}selected{% endif %}>{{ d.code }} · {{ d.name }}</option>
+          {% endfor %}
+        </select>
+      </form>
+    {% endif %}
+    <a href="{% url 'projects:export_allocations_xlsx' %}{% if selected_dept %}?dept={{ selected_dept }}{% endif %}" class="btn btn-secondary">⬇️ Export Excel</a>
+    <a href="{% url 'projects:export_allocations_csv' %}{% if selected_dept %}?dept={{ selected_dept }}{% endif %}" class="btn btn-secondary">⬇️ Export CSV</a>
+    <a href="{% url 'projects:allocation_report' %}{% if selected_dept %}?dept={{ selected_dept }}{% endif %}" class="btn btn-secondary">🖨️ Printable Report</a>
+  </div>
+</div>
+
+<div class="two-col-grid">
+  <div class="card">
+    <h2 class="section-title">Run Allocation Engine</h2>
+    <div class="table-wrap" style="margin-bottom:1rem;">
+      <table>
+        <tbody>
+          <tr><td>Total Students</td><td style="text-align:right;"><strong>{{ total_students }}</strong></td></tr>
+          <tr><td>Unassigned Students</td><td style="text-align:right;"><strong>{{ unassigned_count }}</strong></td></tr>
+          <tr><td>Locked Assignments (preserved)</td><td style="text-align:right;"><strong>{{ locked_count }}</strong></td></tr>
+          <tr><td>Active Faculties</td><td style="text-align:right;"><strong>{{ active_count }}</strong></td></tr>
+          <tr><td>Target Students per Faculty</td><td style="text-align:right;"><strong style="color:var(--accent-strong);">{{ expected_range }}</strong></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <form method="post" style="display:flex; flex-direction:column; gap:0.6rem;">
+      {% csrf_token %}
+      {% if selected_dept %}<input type="hidden" name="dept" value="{{ selected_dept }}" />{% endif %}
+      <button type="submit" name="mode" value="unassigned_only" class="btn btn-primary btn-block" {% if active_count == 0 or unassigned_count == 0 %}disabled{% endif %}>
+        ▶ Allocate Unassigned Students Only ({{ unassigned_count }})
+      </button>
+      <button type="submit" name="mode" value="reset_unlocked" class="btn btn-danger btn-block"
+        {% if active_count == 0 or total_students == 0 %}disabled{% endif %}
+        onclick="return confirm('This will re-shuffle all unlocked student assignments while keeping locked students intact. Continue?');">
+        🔄 Reset Unlocked &amp; Re-allocate All
+      </button>
+    </form>
+
+    <form method="post" action="{% url 'projects:send_allocation_emails' %}" style="margin-top:0.6rem;">
+      {% csrf_token %}
+      {% if selected_dept %}<input type="hidden" name="dept" value="{{ selected_dept }}" />{% endif %}
+      <button type="submit" class="btn btn-secondary btn-block"
+        {% if assigned_count == 0 %}disabled{% endif %}
+        onclick="return confirm('Send assignment emails to all allocated students and Excel student lists to their assigned faculties?');">
+        ✉️ Send Allocation Emails ({{ assigned_count }} assigned)
+      </button>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2 class="section-title">Allocation Run History</h2>
+    {% if runs %}
+      <div class="table-wrap" style="margin-bottom:0;">
+        <table>
+          <thead>
+            <tr>
+              <th>Time</th>
+              <th>Mode</th>
+              <th>Assigned</th>
+              <th>Matched</th>
+              <th>Fallback</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for run in runs %}
+            <tr>
+              <td style="font-size:0.8rem;">{{ run.created_at|date:"d M Y, H:i" }}</td>
+              <td style="font-size:0.8rem;">{{ run.get_mode_display }}</td>
+              <td><strong>{{ run.assigned_count }}</strong></td>
+              <td><span class="badge badge-matched">{{ run.matched_count }}</span></td>
+              <td><span class="badge badge-fallback">{{ run.fallback_count }}</span></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p class="caption" style="margin-bottom:0;">No allocation runs recorded yet.</p>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card">
+  <h2 class="section-title">Current Allocation by Faculty</h2>
+  {% if faculties %}
+    <div class="two-col-grid">
+      {% for faculty in faculties %}
+      <div style="border:1px solid var(--border); border-radius:12px; padding:1rem; background:#fff;">
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:0.4rem;">
+          <div>
+            <div style="font-weight:700;">{{ faculty.name }}</div>
+            <div style="font-size:0.78rem; color:var(--muted);">{{ faculty.employee_id }} · {{ faculty.designation }}</div>
+          </div>
+          <span class="badge badge-tech" style="font-size:0.9rem;">{{ faculty.student_count }}</span>
+        </div>
+        <div style="margin-bottom:0.6rem;">
+          {% for tech in faculty.specializations.all %}
+            <span class="badge badge-tech">{{ tech.name }}</span>
+          {% empty %}
+            <span style="font-size:0.78rem; color:var(--muted);">No specializations listed</span>
+          {% endfor %}
+        </div>
+        <div style="display:flex; flex-direction:column; gap:0.35rem; font-size:0.84rem;">
+          {% for s in faculty.assigned_students.all %}
+          <div style="padding-top:0.35rem; border-top:1px solid #ede2d1; display:flex; justify-content:space-between; align-items:center; gap:0.5rem;">
+            <span>
+              <strong>{{ s.enrollment_no }}</strong> — {{ s.name }}
+              {% for t in s.technologies.all %}
+                <span class="badge badge-tech">{{ t.name }}</span>
+              {% empty %}
+                <span style="color:var(--muted);">(No subject)</span>
+              {% endfor %}
+            </span>
+            <span style="white-space:nowrap;">
+              {% if s.is_locked %}🔒{% endif %}
+              {% if s.allocation_status == 'MATCHED' %}
+                <span class="badge badge-matched">Matched</span>
+              {% elif s.allocation_status == 'RANDOM_FALLBACK' %}
+                <span class="badge badge-fallback">Fallback</span>
+              {% else %}
+                <span class="badge badge-manual">Manual</span>
+              {% endif %}
+            </span>
+          </div>
+          {% empty %}
+            <div style="color:var(--muted); border-top:1px solid #ede2d1; padding-top:0.35rem;">No students assigned yet.</div>
+          {% endfor %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <p class="caption" style="margin-bottom:0;">No active faculties found.</p>
+  {% endif %}
+</div>
+{% endblock %}

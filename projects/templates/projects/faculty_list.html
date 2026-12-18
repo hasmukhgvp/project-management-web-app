@@ -1,0 +1,112 @@
+{% extends 'projects/base.html' %}
+
+{% block title %}Faculties | GV CS Project Management{% endblock %}
+
+{% block content %}
+<div class="card-header" style="margin-bottom:1rem;">
+  <div>
+    <h1 class="page-title" style="margin-bottom:0.2rem;">Faculty Guides</h1>
+    <p class="caption" style="margin-bottom:0;">Manage faculty profiles and technology specializations</p>
+  </div>
+  <div style="display:flex; gap:0.6rem; flex-wrap:wrap;">
+    <a href="{% url 'projects:faculty_import' %}" class="btn btn-secondary">⬆️ Import Excel / CSV</a>
+    <a href="{% url 'projects:faculty_create' %}" class="btn btn-primary">+ Add Faculty</a>
+  </div>
+</div>
+
+<div class="card">
+  <form method="get" class="form-grid" style="align-items:end;">
+    <div class="form-group" style="margin-bottom:0;">
+      <label>Search</label>
+      <input type="text" name="q" value="{{ query }}" placeholder="Name, employee ID, or email" />
+    </div>
+    {% if departments %}
+    <div class="form-group" style="margin-bottom:0;">
+      <label>Department</label>
+      <select name="dept">
+        <option value="">All Departments</option>
+        {% for d in departments %}
+          <option value="{{ d.id }}" {% if selected_dept == d.id|stringformat:'s' %}selected{% endif %}>{{ d.code }} · {{ d.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    {% endif %}
+    <div class="form-group" style="margin-bottom:0;">
+      <label>Specialization</label>
+      <select name="tech">
+        <option value="">All Specializations</option>
+        {% for tech in technologies %}
+          <option value="{{ tech.id }}" {% if selected_tech == tech.id|stringformat:'s' %}selected{% endif %}>{{ tech.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="form-group" style="margin-bottom:0;">
+      <label>Status</label>
+      <select name="status">
+        <option value="">All</option>
+        <option value="active" {% if selected_status == 'active' %}selected{% endif %}>Active Only</option>
+        <option value="inactive" {% if selected_status == 'inactive' %}selected{% endif %}>Inactive Only</option>
+      </select>
+    </div>
+    <div style="display:flex; gap:0.5rem;">
+      <button type="submit" class="btn btn-primary" style="flex:1;">Filter</button>
+      <a href="{% url 'projects:faculty_list' %}" class="btn btn-secondary">Reset</a>
+    </div>
+  </form>
+</div>
+
+{% if faculties %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Employee ID</th>
+          <th>Name &amp; Designation</th>
+          <th>Specializations</th>
+          <th>Students</th>
+          <th>Status</th>
+          <th style="text-align:right;">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for faculty in faculties %}
+        <tr>
+          <td><strong>{{ faculty.employee_id }}</strong></td>
+          <td>
+            <div style="font-weight:600;">{{ faculty.name }}</div>
+            <div style="font-size:0.78rem; color:var(--muted);">
+              {% if faculty.department %}{{ faculty.department.code }} · {% endif %}{{ faculty.designation }}{% if faculty.email %} · {{ faculty.email }}{% endif %}
+            </div>
+          </td>
+          <td>
+            {% for tech in faculty.specializations.all %}
+              <span class="badge badge-tech">{{ tech.name }}</span>
+            {% empty %}
+              <span style="color:var(--muted); font-size:0.8rem;">None</span>
+            {% endfor %}
+          </td>
+          <td><span class="badge badge-tech" style="font-size:0.85rem;">{{ faculty.student_count }}</span></td>
+          <td>
+            <form method="post" action="{% url 'projects:faculty_toggle_active' faculty.pk %}">
+              {% csrf_token %}
+              <button type="submit" class="btn btn-sm {% if faculty.is_active %}btn-primary{% else %}btn-secondary{% endif %}">
+                {% if faculty.is_active %}Active{% else %}Inactive{% endif %}
+              </button>
+            </form>
+          </td>
+          <td style="text-align:right; white-space:nowrap;">
+            <a href="{% url 'projects:faculty_edit' faculty.pk %}" class="btn btn-secondary btn-sm">Edit</a>
+            <form method="post" action="{% url 'projects:faculty_delete' faculty.pk %}" style="display:inline;" onsubmit="return confirm('Delete {{ faculty.name }}?');">
+              {% csrf_token %}
+              <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% else %}
+  <div class="card"><p class="caption" style="margin-bottom:0;">No faculties found matching your criteria.</p></div>
+{% endif %}
+{% endblock %}

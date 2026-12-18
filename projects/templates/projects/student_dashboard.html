@@ -1,0 +1,73 @@
+{% extends 'projects/base.html' %}
+
+{% block title %}Student Workspace | GV CS Project Management{% endblock %}
+
+{% block content %}
+<div class="card-header" style="margin-bottom:1rem;">
+  <div>
+    <h1 class="page-title" style="margin-bottom:0.2rem;">My Project &amp; Guide Allocation</h1>
+    <p class="caption" style="margin-bottom:0;">Gujarat Vidyapith{% if student and student.department %} · {{ student.department.name }}{% endif %}</p>
+  </div>
+  {% if student and not student.is_locked %}
+    <a href="{% url 'projects:student_self_project' %}" class="btn btn-primary">📝 Edit My Project</a>
+  {% endif %}
+</div>
+
+{% if student %}
+  <div class="metrics-grid">
+    <div class="metric-card">
+      <small>Enrollment No</small>
+      <div class="metric-val" style="font-size:1.35rem;">{{ student.enrollment_no }}</div>
+      <div class="metric-sub">{{ student.program }} · Semester {{ student.semester }}</div>
+    </div>
+    <div class="metric-card">
+      <small>Assigned Faculty Guide</small>
+      <div class="metric-val" style="font-size:1.25rem;">
+        {% if student.assigned_faculty %}{{ student.assigned_faculty.name }}{% else %}Pending{% endif %}
+      </div>
+      <div class="metric-sub">
+        {% if student.assigned_faculty %}
+          {{ student.assigned_faculty.designation }}{% if student.assigned_faculty.email %} · {{ student.assigned_faculty.email }}{% endif %}
+        {% else %}
+          Allocation has not been run yet
+        {% endif %}
+      </div>
+    </div>
+    <div class="metric-card">
+      <small>Allocation Status</small>
+      <div style="margin-top:0.35rem;">
+        {% if student.allocation_status == 'MATCHED' %}
+          <span class="badge badge-matched">Specialization Matched</span>
+        {% elif student.allocation_status == 'RANDOM_FALLBACK' %}
+          <span class="badge badge-fallback">Random Fallback</span>
+        {% elif student.allocation_status == 'MANUAL' %}
+          <span class="badge badge-manual">Manual Assignment</span>
+        {% else %}
+          <span class="badge badge-unassigned">Unassigned</span>
+        {% endif %}
+      </div>
+      <div class="metric-sub">{% if student.is_locked %}Locked by coordinator{% else %}Editable{% endif %}</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2 class="section-title">Project Details</h2>
+    <p><strong>Title:</strong> {{ student.project_title|default:"Not specified yet" }}</p>
+    <p><strong>Description:</strong> {{ student.project_description|default:"No description provided." }}</p>
+    <p style="margin-bottom:0;">
+      <strong>Selected Technologies:</strong>
+      {% for tech in student.technologies.all %}
+        <span class="badge badge-tech">{{ tech.name }}</span>
+      {% empty %}
+        <span style="color:var(--muted);">None selected (will be assigned randomly if left blank)</span>
+      {% endfor %}
+    </p>
+  </div>
+{% else %}
+  <div class="card">
+    <p class="caption" style="margin-bottom:0;">
+      No student project profile is linked to your account yet. Contact the coordinator for assistance.
+    </p>
+  </div>
+{% endif %}
+{% endblock %}

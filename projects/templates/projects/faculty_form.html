@@ -1,0 +1,60 @@
+{% extends 'projects/base.html' %}
+
+{% block title %}{% if is_edit %}Edit{% else %}Add{% endif %} Faculty | GV CS Project Management{% endblock %}
+
+{% block content %}
+<div class="card" style="max-width:760px;">
+  <h1 class="page-title">{% if is_edit %}Edit Faculty: {{ faculty.name }}{% else %}Add New Faculty{% endif %}</h1>
+  <form method="post">
+    {% csrf_token %}
+    <div class="form-grid">
+      <div class="form-group">
+        <label>Department</label>
+        {{ form.department }}
+      </div>
+      <div class="form-group">
+        <label>Employee ID</label>
+        {{ form.employee_id }}
+        {% if form.employee_id.errors %}<div class="alert alert-danger">{{ form.employee_id.errors }}</div>{% endif %}
+      </div>
+      <div class="form-group">
+        <label>Full Name</label>
+        {{ form.name }}
+        {% if form.name.errors %}<div class="alert alert-danger">{{ form.name.errors }}</div>{% endif %}
+      </div>
+      <div class="form-group">
+        <label>Email</label>
+        {{ form.email }}
+      </div>
+      <div class="form-group">
+        <label>Designation</label>
+        {{ form.designation }}
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label>Specializations (Subjects / Technologies)</label>
+      <div class="checkbox-grid">
+        {% for checkbox in form.specializations %}
+          <label class="checkbox-item" for="{{ checkbox.id_for_label }}">
+            {{ checkbox.tag }} <span>{{ checkbox.choice_label }}</span>
+          </label>
+        {% empty %}
+          <span class="caption">No technologies defined yet. Add some under Technologies first.</span>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label class="checkbox-item" for="{{ form.is_active.id_for_label }}">
+        {{ form.is_active }} <span>Active (available for student project allocation)</span>
+      </label>
+    </div>
+
+    <div style="display:flex; gap:0.75rem; margin-top:1rem;">
+      <button type="submit" class="btn btn-primary">{% if is_edit %}Save Changes{% else %}Create Faculty{% endif %}</button>
+      <a href="{% url 'projects:faculty_list' %}" class="btn btn-secondary">Cancel</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

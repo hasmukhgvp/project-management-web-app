@@ -1,0 +1,95 @@
+{% extends 'projects/base.html' %}
+{% load static %}
+
+{% block title %}Allocation Report | Gujarat Vidyapith{% endblock %}
+
+{% block content %}
+<div class="card-header no-print" style="margin-bottom:1rem;">
+  <a href="{% url 'projects:allocation_panel' %}{% if selected_dept %}?dept={{ selected_dept }}{% endif %}" class="btn btn-secondary">← Back to Allocation</a>
+  <div style="display:flex; gap:0.5rem; align-items:center;">
+    {% if departments %}
+      <form method="get">
+        <select name="dept" onchange="this.form.submit()" style="width:auto; min-width:190px; padding:0.42rem 0.65rem;">
+          <option value="">All Departments</option>
+          {% for d in departments %}
+            <option value="{{ d.id }}" {% if selected_dept == d.id|stringformat:'s' %}selected{% endif %}>{{ d.code }} · {{ d.name }}</option>
+          {% endfor %}
+        </select>
+      </form>
+    {% endif %}
+    <button onclick="window.print()" class="btn btn-primary">🖨️ Print / Save PDF</button>
+  </div>
+</div>
+
+<div class="card">
+  <div style="text-align:center; border-bottom:1px solid var(--border); padding-bottom:1rem; margin-bottom:1.25rem;">
+    <img src="{% static 'projects/images/gujarat-vidyapith-logo.png' %}" alt="Gujarat Vidyapith" style="width:72px; border-radius:10px; margin-bottom:0.4rem;" />
+    <h2 style="margin:0;">Gujarat Vidyapith</h2>
+    <div style="color:var(--muted); font-size:0.95rem;">
+      {% if current_dept %}{{ current_dept.name }}{% else %}All Departments — Project Allocation Report{% endif %}
+    </div>
+    <div style="font-size:0.86rem; margin-top:0.25rem;">
+      Student Project Guide Allocation Report ({{ assigned_students }} / {{ total_students }} Assigned)
+    </div>
+  </div>
+
+  {% for faculty in faculties %}
+  <div style="margin-bottom:1.25rem;">
+    <div style="display:flex; justify-content:space-between; align-items:baseline; border-bottom:1px solid var(--border); padding-bottom:0.3rem; margin-bottom:0.5rem;">
+      <div>
+        <strong>{{ faculty.name }}</strong> ({{ faculty.employee_id }}) — {{ faculty.designation }}
+        <span style="font-size:0.82rem; color:var(--muted); margin-left:0.5rem;">
+          Specializations:
+          {% for tech in faculty.specializations.all %}{{ tech.name }}{% if not forloop.last %}, {% endif %}{% empty %}None{% endfor %}
+        </span>
+      </div>
+      <strong>Count: {{ faculty.student_count }}</strong>
+    </div>
+
+    {% if faculty.assigned_students.all %}
+    <div class="table-wrap" style="margin-bottom:0.5rem;">
+      <table>
+        <thead>
+          <tr>
+            <th style="width:140px;">Enrollment No</th>
+            <th>Student Name</th>
+            <th style="width:130px;">Program</th>
+            <th>Project Title</th>
+            <th>Subject / Tech</th>
+            <th style="width:140px;">Assignment Type</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for s in faculty.assigned_students.all %}
+          <tr>
+            <td>{{ s.enrollment_no }}</td>
+            <td>{{ s.name }}</td>
+            <td>{{ s.program }} (Sem {{ s.semester }})</td>
+            <td>{{ s.project_title|default:"-" }}</td>
+            <td>
+              {% for t in s.technologies.all %}{{ t.name }}{% if not forloop.last %}, {% endif %}{% empty %}<em>Undefined</em>{% endfor %}
+            </td>
+            <td>{{ s.get_allocation_status_display }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+      <p class="caption">No students assigned.</p>
+    {% endif %}
+  </div>
+  {% endfor %}
+
+  {% if unassigned_students %}
+  <div style="margin-top:1.25rem;">
+    <h3 style="color:var(--danger-ink);">Unassigned Students ({{ unassigned_students|length }})</h3>
+    <ul style="font-size:0.88rem; margin-bottom:0;">
+      {% for s in unassigned_students %}
+        <li>{{ s.enrollment_no }} — {{ s.name }} ({{ s.program }})</li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,130 @@
+{% extends "projects/base.html" %}
+{% load static %}
+{% block title %}Student Registration | GV Project Allocation System{% endblock %}
+{% block auth_content %}
+<div class="auth-card">
+  <div style="text-align:center; margin-bottom:1rem;">
+    <img src="{% static 'projects/images/gujarat-vidyapith-logo.png' %}" alt="Gujarat Vidyapith" class="auth-logo" style="width:90px;" />
+    <h2 style="margin:0;">🎓 New Student Registration</h2>
+    <p class="caption" style="margin:0.3rem 0 0;">Create your account using your Gujarat Vidyapith institutional email.</p>
+  </div>
+
+  {% if not programs %}
+    <div class="alert alert-warning">
+      No programmes have been configured by the administrator yet. Please check back later.
+    </div>
+    <a href="{% url 'accounts:login' %}" class="btn btn-secondary btn-block">Back to Login</a>
+  {% else %}
+    <form method="post" action="{% url 'accounts:register' %}">
+      {% csrf_token %}
+      <div class="form-group">
+        <label for="reg_email">Institutional Email</label>
+        <input id="reg_email" type="email" name="email" value="{{ form_data.email }}" placeholder="e.g. 202301234@gujaratvidyapith.org" required />
+        <small class="caption">Must begin with your 9- or 12-digit enrollment number.</small>
+      </div>
+      <div class="form-group">
+        <label for="reg_full_name">Full Name</label>
+        <input id="reg_full_name" type="text" name="full_name" value="{{ form_data.full_name }}" placeholder="e.g. Rahul Patel" required />
+      </div>
+      {% if departments %}
+      <div class="form-group">
+        <label for="reg_dept">Department</label>
+        <select id="reg_dept" name="department_id">
+          {% for dept in departments %}
+            <option value="{{ dept.id }}" {% if form_data.department_id == dept.id %}selected{% endif %}>{{ dept.code }} · {{ dept.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      {% endif %}
+      <div class="form-grid">
+        <div class="form-group">
+          <label for="reg_program">Programme</label>
+          <select id="reg_program" name="program_id" required>
+            {% for prog in programs %}
+              <option value="{{ prog.id }}" {% if form_data.program_id == prog.id %}selected{% endif %}>{{ prog.code }} · {{ prog.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="reg_semester">Current Semester</label>
+          <select id="reg_semester" name="semester" required>
+            {% for s in semesters %}
+              <option value="{{ s.number }}" {% if form_data.semester == s.number %}selected{% endif %}>{{ s.label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+      <div class="form-grid">
+        <div class="form-group">
+          <label for="reg_pw">Password</label>
+          <input id="reg_pw" type="password" name="password" placeholder="Minimum 6 characters" required />
+        </div>
+        <div class="form-group">
+          <label for="reg_pw2">Confirm Password</label>
+          <input id="reg_pw2" type="password" name="confirm_password" placeholder="Re-enter password" required />
+        </div>
+      </div>
+      <div style="display:flex; gap:0.75rem; margin-top:0.5rem;">
+        <button type="submit" class="btn btn-primary" style="flex:2;">Create Account</button>
+        <a href="{% url 'accounts:login' %}" class="btn btn-secondary" style="flex:1;">Back to Login</a>
+      </div>
+    </form>
+    {{ dept_programs_map|json_script:"dept-programs-data" }}
+    {{ program_semesters_map|json_script:"program-semesters-data" }}
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  (function () {
+    const deptDataEl = document.getElementById('dept-programs-data');
+    const semDataEl = document.getElementById('program-semesters-data');
+    const deptSelect = document.getElementById('reg_dept');
+    const progSelect = document.getElementById('reg_program');
+    const semSelect = document.getElementById('reg_semester');
+    if (!semDataEl || !progSelect || !semSelect) return;
+
+    const deptMap = deptDataEl ? JSON.parse(deptDataEl.textContent) : {};
+    const semMap = JSON.parse(semDataEl.textContent);
+
+    function updateSemesters() {
+      const sems = semMap[progSelect.value] || [];
+      const prev = semSelect.value;
+      semSelect.innerHTML = '';
+      if (!sems.length) {
+        const opt = document.createElement('option');
+        opt.value = '';
+        opt.textContent = 'No active semesters';
+        semSelect.appendChild(opt);
+        return;
+      }
+      sems.forEach((s) => {
+        const opt = document.createElement('option');
+        opt.value = String(s.number);
+        opt.textContent = s.label;
+        if (String(s.number) === prev) opt.selected = true;
+        semSelect.appendChild(opt);
+      });
+    }
+
+    function updatePrograms() {
+      if (!deptSelect) return;
+      const progs = deptMap[deptSelect.value] || [];
+      const prev = progSelect.value;
+      progSelect.innerHTML = '';
+      progs.forEach((p) => {
+        const opt = document.createElement('option');
+        opt.value = String(p.id);
+        opt.textContent = p.label;
+        if (String(p.id) === prev) opt.selected = true;
+        progSelect.appendChild(opt);
+      });
+      updateSemesters();
+    }
+
+    if (deptSelect) deptSelect.addEventListener('change', updatePrograms);
+    progSelect.addEventListener('change', updateSemesters);
+  })();
+</script>
+{% endblock %}

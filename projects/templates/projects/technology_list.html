@@ -1,0 +1,76 @@
+{% extends 'projects/base.html' %}
+
+{% block title %}Technologies &amp; Subjects | GV CS Project Management{% endblock %}
+
+{% block content %}
+<h1 class="page-title">Technologies &amp; Subjects</h1>
+<p class="caption">Define standard project domains used to match students with faculty specializations.</p>
+
+<div class="two-col-grid">
+  <div class="card">
+    <h2 class="section-title">Add Technology / Subject</h2>
+    <form method="post">
+      {% csrf_token %}
+      <div class="form-group">
+        <label>Name</label>
+        {{ form.name }}
+        {% if form.name.errors %}<div class="alert alert-danger" style="margin-top:0.4rem;">{{ form.name.errors }}</div>{% endif %}
+      </div>
+      <div class="form-group">
+        <label>Aliases / Synonyms (optional)</label>
+        {{ form.aliases }}
+        <small class="caption">CSV values matching these synonyms or close misspellings will auto-link here.</small>
+      </div>
+      <div class="form-group">
+        <label>Description</label>
+        {{ form.description }}
+      </div>
+      <button type="submit" class="btn btn-primary btn-block">+ Add Technology</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2 class="section-title">Defined Technologies ({{ technologies|length }})</h2>
+    {% if technologies %}
+      <div class="table-wrap" style="margin-bottom:0;">
+        <table>
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Faculties</th>
+              <th>Students</th>
+              <th style="text-align:right;">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for tech in technologies %}
+            <tr>
+              <td>
+                <strong>{{ tech.name }}</strong>
+                {% if tech.aliases %}
+                  <div style="font-size:0.78rem; color:var(--accent);">Aliases: {{ tech.aliases }}</div>
+                {% endif %}
+                {% if tech.description %}
+                  <div style="font-size:0.8rem; color:var(--muted);">{{ tech.description }}</div>
+                {% endif %}
+              </td>
+              <td><span class="badge badge-tech">{{ tech.faculty_count }}</span></td>
+              <td><span class="badge badge-tech">{{ tech.student_count }}</span></td>
+              <td style="text-align:right; white-space:nowrap;">
+                <a href="{% url 'projects:technology_edit' tech.pk %}" class="btn btn-secondary btn-sm">Edit</a>
+                <form method="post" action="{% url 'projects:technology_delete' tech.pk %}" style="display:inline;" onsubmit="return confirm('Delete {{ tech.name }}?');">
+                  {% csrf_token %}
+                  <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+                </form>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p class="caption" style="margin-bottom:0;">No technologies defined yet.</p>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
