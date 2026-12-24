@@ -95,6 +95,10 @@ def switch_view_mode(request):
         target = request.POST.get('active_view', 'HOD')
         if target in ('HOD', 'Faculty'):
             request.session['active_view'] = target
+    elif role_name == 'Dean' and hasattr(request.user, 'faculty_profile'):
+        target = request.POST.get('active_view', 'Dean')
+        if target in ('Dean', 'Faculty'):
+            request.session['active_view'] = target
     return redirect('projects:dashboard')
 
 

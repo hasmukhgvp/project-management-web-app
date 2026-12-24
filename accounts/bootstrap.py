@@ -4,12 +4,12 @@ import secrets
 from django.conf import settings
 from django.db import transaction
 
-LOGIN_ROLES = ['Administrator', 'HOD', 'Coordinator', 'Faculty', 'Student']
+LOGIN_ROLES = ['Administrator', 'Dean', 'HOD', 'Coordinator', 'Faculty', 'Student']
 
 CORE_PERMISSIONS = {
     'admin.access': ('Access administrator workspace, departments, and user management', ['Administrator']),
-    'coordinator.access': ('Manage programmes, faculties, students, and allocations', ['Administrator', 'HOD', 'Coordinator']),
-    'faculty.access': ('Access faculty project guidance workspace', ['Administrator', 'HOD', 'Coordinator', 'Faculty']),
+    'coordinator.access': ('Manage programmes, faculties, students, and allocations', ['Administrator', 'Dean', 'HOD', 'Coordinator']),
+    'faculty.access': ('Access faculty project guidance workspace', ['Administrator', 'Dean', 'HOD', 'Coordinator', 'Faculty']),
     'student.access': ('Access student project workspace', ['Administrator', 'Student']),
 }
 

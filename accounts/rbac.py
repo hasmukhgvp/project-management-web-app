@@ -7,6 +7,7 @@ from django.shortcuts import redirect
 
 DEFAULT_ROLE_PERMISSIONS: dict[str, set[str]] = {
     'Administrator': {'admin.access', 'coordinator.access', 'faculty.access', 'student.access'},
+    'Dean': {'coordinator.access', 'faculty.access'},
     'HOD': {'coordinator.access', 'faculty.access'},
     'Coordinator': {'coordinator.access', 'faculty.access'},
     'Faculty': {'faculty.access'},
@@ -54,6 +55,9 @@ def get_active_view(request) -> str:
     if role_name == 'HOD' and hasattr(user, 'faculty_profile'):
         view = request.session.get('active_view', 'HOD')
         return view if view in ('HOD', 'Faculty') else 'HOD'
+    if role_name == 'Dean' and hasattr(user, 'faculty_profile'):
+        view = request.session.get('active_view', 'Dean')
+        return view if view in ('Dean', 'Faculty') else 'Dean'
     return role_name
 
 

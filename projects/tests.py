@@ -450,7 +450,7 @@ class GVPAuthAndRBACTests(TestCase):
         self.assertTrue(admin.is_superuser)
         self.assertEqual(admin.role.name, 'Administrator')
         self.assertIsNotNone(authenticate_user_credentials('envadmin@gujaratvidyapith.org', 'EnvPassword123!'))
-        self.assertEqual(Role.objects.count(), 5)
+        self.assertEqual(Role.objects.count(), 6)
         # No dummy academic data created
         self.assertEqual(Department.objects.count(), 0)
         self.assertEqual(Program.objects.count(), 0)
@@ -698,6 +698,52 @@ class GVPAuthAndRBACTests(TestCase):
         self.client.post(reverse('accounts:logout'))
         self.assertIsNone(authenticate_user_credentials('hod.cs@gujaratvidyapith.org', 'initialPassword1'))
         self.assertEqual(authenticate_user_credentials('hod.cs@gujaratvidyapith.org', 'brandNewPassword9'), hod)
+
+    def test_dean_role_has_cross_department_access_without_admin_only_pages(self):
+        cs = Department.objects.create(code='CS', name='Computer Science')
+        math = Department.objects.create(code='MATH', name='Mathematics')
+        dean_role = ensure_role('Dean')
+
+        f_cs = Faculty.objects.create(employee_id='CS-F1', name='CS Faculty', department=cs, is_active=True)
+        Student.objects.create(enrollment_no='CS001', name='CS Student', department=cs)
+        Student.objects.create(enrollment_no='M001', name='Math Student', department=math)
+
+        # Admin creates Dean without requiring a specific department
+        self.client.force_login(self.admin_user)
+        resp = self.client.post(
+            reverse('accounts:user_create'),
+            {
+                'username': 'dean.gvp',
+                'full_name': 'Dean Faculty of Science',
+                'email': 'dean@gujaratvidyapith.org',
+                'password': 'deanpassword123',
+                'role': str(dean_role.id),
+                'department': '',
+                'faculty_profile': str(f_cs.id),
+                'is_active': 'on',
+            },
+            follow=True,
+        )
+        self.assertEqual(resp.status_code, 200)
+        dean_user = get_user_model().objects.get(username='dean.gvp')
+
+        self.client.force_login(dean_user)
+        # Dean sees students across all departments and can filter by department
+        st_resp = self.client.get(reverse('projects:student_list'))
+        self.assertContains(st_resp, 'CS Student')
+        self.assertContains(st_resp, 'Math Student')
+
+        # Dean cannot access Admin-only Users or Department CRUD pages
+        self.assertEqual(self.client.get(reverse('accounts:user_list')).status_code, 302)
+        self.assertEqual(self.client.get(reverse('projects:department_list')).status_code, 302)
+
+        # Dean can run allocation for CS department
+        self.client.post(reverse('projects:allocation_panel'), {'dept': str(cs.id), 'mode': 'unassigned_only'})
+        self.assertEqual(Student.objects.get(enrollment_no='CS001').assigned_faculty, f_cs)
+
+        # Dean with linked faculty profile can switch to Faculty view
+        self.client.post(reverse('accounts:switch_view'), {'active_view': 'Faculty'})
+        self.assertContains(self.client.get(reverse('projects:dashboard')), 'CS Student')
 
     def test_user_admin_form_hashes_password(self):
         form = UserAdminForm(data={
