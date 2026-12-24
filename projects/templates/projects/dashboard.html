@@ -110,7 +110,17 @@
   </div>
 
   <div class="card">
-    <h2 class="section-title">Recent Allocation Runs</h2>
+    <div class="card-header">
+      <h2 class="section-title" style="margin:0;">Recent Allocation Runs</h2>
+      {% if recent_runs %}
+        <form method="post" action="{% url 'projects:clear_allocation_history' %}" onsubmit="return confirm('Remove all allocation history{% if current_dept %} for {{ current_dept.code }}{% endif %}?');">
+          {% csrf_token %}
+          {% if selected_dept %}<input type="hidden" name="dept" value="{{ selected_dept }}" />{% endif %}
+          <input type="hidden" name="next" value="{{ request.get_full_path }}" />
+          <button type="submit" class="btn btn-danger btn-sm">🗑️ Clear History</button>
+        </form>
+      {% endif %}
+    </div>
     {% if recent_runs %}
       <div style="display:flex; flex-direction:column; gap:0.75rem;">
         {% for run in recent_runs %}

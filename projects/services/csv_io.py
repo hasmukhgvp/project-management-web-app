@@ -23,10 +23,24 @@ def _resolve_department(raw_value: str, fallback: Department | None = None) -> D
     return dept
 
 
+_HEADER_ALIASES = {
+    'student_name': 'name',
+    'student_email': 'email',
+    'faculty_name': 'name',
+    'faculty_email': 'email',
+}
+
+
+def _normalize_header(header: str) -> str:
+    key = '_'.join((header or '').strip().lower().split())
+    return _HEADER_ALIASES.get(key, key)
+
+
 def _normalize_row(row: dict[str, str]) -> dict[str, str]:
     return {
-        (k or '').strip().lower(): (v or '').strip()
+        _normalize_header(k): (v or '').strip()
         for k, v in row.items()
+        if _normalize_header(k)
     }
 
 
@@ -47,7 +61,7 @@ def _read_csv_rows(file_obj) -> tuple[list[str], list[dict[str, str]]]:
     raw_bytes = file_obj.read()
     text = raw_bytes.decode('utf-8-sig')
     reader = csv.DictReader(io.StringIO(text))
-    headers = [(h or '').strip().lower() for h in (reader.fieldnames or [])]
+    headers = [_normalize_header(h) for h in (reader.fieldnames or []) if _normalize_header(h)]
     rows = [_normalize_row(row) for row in reader]
     return headers, rows
 
@@ -61,7 +75,7 @@ def _read_excel_rows(file_obj) -> tuple[list[str], list[dict[str, str]]]:
         headers: list[str] = []
         for raw_row in row_iter:
             if raw_row and any(_stringify_cell(c) for c in raw_row):
-                headers = [_stringify_cell(h).lower() for h in raw_row]
+                headers = [_normalize_header(_stringify_cell(h)) for h in raw_row]
                 break
 
         rows: list[dict[str, str]] = []
@@ -74,7 +88,7 @@ def _read_excel_rows(file_obj) -> tuple[list[str], list[dict[str, str]]]:
                 if headers[idx]
             }
             rows.append(row_dict)
-        return headers, rows
+        return [h for h in headers if h], rows
     finally:
         wb.close()
 
@@ -328,15 +342,20 @@ def _build_workbook_bytes(sheet_title: str, headers: list[str], rows: list[list]
     return out.getvalue()
 
 
-def build_allocations_csv(students) -> str:
-    """Serialize student-faculty allocations as a UTF-8 CSV string with BOM."""
+def _build_csv_string(headers: list[str], rows: list[list], *, bom: bool = True) -> str:
     buffer = io.StringIO()
-    buffer.write('\ufeff')
+    if bom:
+        buffer.write('\ufeff')
     writer = csv.writer(buffer)
-    writer.writerow(_allocation_headers())
-    for row in _allocation_rows(students):
+    writer.writerow(headers)
+    for row in rows:
         writer.writerow(row)
     return buffer.getvalue()
+
+
+def build_allocations_csv(students) -> str:
+    """Serialize student-faculty allocations as a UTF-8 CSV string with BOM."""
+    return _build_csv_string(_allocation_headers(), _allocation_rows(students))
 
 
 def build_allocations_xlsx(students) -> bytes:
@@ -344,13 +363,73 @@ def build_allocations_xlsx(students) -> bytes:
     return _build_workbook_bytes('Allocations', _allocation_headers(), _allocation_rows(students))
 
 
-_FACULTY_SAMPLE_HEADERS = ['employee_id', 'name', 'department', 'email', 'designation', 'max_students', 'specializations', 'is_active']
+_FACULTY_EXPORT_HEADERS = ['employee_id', 'name', 'department', 'email', 'designation', 'max_students', 'specializations', 'is_active']
+_STUDENT_EXPORT_HEADERS = ['enrollment_no', 'name', 'department', 'email', 'program', 'semester', 'project_title', 'project_description', 'technologies']
+
+
+def _faculty_export_rows(faculties) -> list[list]:
+    rows = []
+    for faculty in faculties:
+        rows.append([
+            faculty.employee_id,
+            faculty.name,
+            faculty.department.code if faculty.department else '',
+            faculty.email,
+            faculty.designation,
+            faculty.max_students if faculty.max_students is not None else '',
+            '; '.join(t.name for t in faculty.specializations.all()),
+            'true' if faculty.is_active else 'false',
+        ])
+    return rows
+
+
+def _student_export_rows(students) -> list[list]:
+    rows = []
+    for student in students:
+        tech_list = '; '.join(t.name for t in student.technologies.all())
+        if not tech_list and student.raw_technologies:
+            tech_list = student.raw_technologies
+        rows.append([
+            student.enrollment_no,
+            student.name,
+            student.department.code if student.department else '',
+            student.email,
+            student.program,
+            student.semester,
+            student.project_title,
+            student.project_description,
+            tech_list,
+        ])
+    return rows
+
+
+def build_faculties_export_csv(faculties) -> str:
+    """Export faculties in exact re-importable CSV format."""
+    return _build_csv_string(_FACULTY_EXPORT_HEADERS, _faculty_export_rows(faculties))
+
+
+def build_faculties_export_xlsx(faculties) -> bytes:
+    """Export faculties in exact re-importable Excel (.xlsx) format."""
+    return _build_workbook_bytes('Faculties', _FACULTY_EXPORT_HEADERS, _faculty_export_rows(faculties))
+
+
+def build_students_export_csv(students) -> str:
+    """Export students in exact re-importable CSV format."""
+    return _build_csv_string(_STUDENT_EXPORT_HEADERS, _student_export_rows(students))
+
+
+def build_students_export_xlsx(students) -> bytes:
+    """Export students in exact re-importable Excel (.xlsx) format."""
+    return _build_workbook_bytes('Students', _STUDENT_EXPORT_HEADERS, _student_export_rows(students))
+
+
+_FACULTY_SAMPLE_HEADERS = _FACULTY_EXPORT_HEADERS
 _FACULTY_SAMPLE_ROWS = [
     ['GV-CS-01', 'Dr. Asha Patel', 'CS', 'asha.patel@gujaratvidyapith.org', 'Professor', 5, 'AI; Machine Learning', 'true'],
     ['GV-CS-02', 'Prof. Rajesh Desai', 'CS', 'rajesh.desai@gujaratvidyapith.org', 'Assistant Professor', '', 'Mobile App; Web Development', 'true'],
 ]
 
-_STUDENT_SAMPLE_HEADERS = ['enrollment_no', 'name', 'department', 'email', 'program', 'semester', 'project_title', 'project_description', 'technologies']
+_STUDENT_SAMPLE_HEADERS = _STUDENT_EXPORT_HEADERS
 _STUDENT_SAMPLE_ROWS = [
     ['2026MCA001', 'Kiran Joshi', 'CS', 'kiran@student.gv.org', 'MCA', 4, 'Smart Crop Disease Detector', 'CNN-based leaf diagnosis', 'AI'],
     ['2026MCA002', 'Meera Shah', 'CS', 'meera@student.gv.org', 'MCA', 4, '', '', ''],
@@ -358,12 +437,7 @@ _STUDENT_SAMPLE_ROWS = [
 
 
 def build_sample_faculty_csv() -> str:
-    buffer = io.StringIO()
-    writer = csv.writer(buffer)
-    writer.writerow(_FACULTY_SAMPLE_HEADERS)
-    for row in _FACULTY_SAMPLE_ROWS:
-        writer.writerow(row)
-    return buffer.getvalue()
+    return _build_csv_string(_FACULTY_SAMPLE_HEADERS, _FACULTY_SAMPLE_ROWS, bom=False)
 
 
 def build_sample_faculty_xlsx() -> bytes:
@@ -371,12 +445,7 @@ def build_sample_faculty_xlsx() -> bytes:
 
 
 def build_sample_student_csv() -> str:
-    buffer = io.StringIO()
-    writer = csv.writer(buffer)
-    writer.writerow(_STUDENT_SAMPLE_HEADERS)
-    for row in _STUDENT_SAMPLE_ROWS:
-        writer.writerow(row)
-    return buffer.getvalue()
+    return _build_csv_string(_STUDENT_SAMPLE_HEADERS, _STUDENT_SAMPLE_ROWS, bom=False)
 
 
 def build_sample_student_xlsx() -> bytes:

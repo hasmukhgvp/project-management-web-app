@@ -31,6 +31,8 @@ urlpatterns = [
     path('faculties/<int:pk>/set-max/', views.faculty_set_max_students, name='faculty_set_max_students'),
     path('faculties/<int:pk>/delete/', views.faculty_delete, name='faculty_delete'),
     path('faculties/import/', views.faculty_import, name='faculty_import'),
+    path('faculties/export-csv/', views.export_faculties_csv, name='export_faculties_csv'),
+    path('faculties/export-xlsx/', views.export_faculties_xlsx, name='export_faculties_xlsx'),
     path('faculties/sample-csv/', views.faculty_sample_csv, name='faculty_sample_csv'),
     path('faculties/sample-xlsx/', views.faculty_sample_xlsx, name='faculty_sample_xlsx'),
 
@@ -41,10 +43,13 @@ urlpatterns = [
     path('students/<int:pk>/toggle-lock/', views.student_toggle_lock, name='student_toggle_lock'),
     path('students/<int:pk>/assign/', views.student_quick_assign, name='student_quick_assign'),
     path('students/import/', views.student_import, name='student_import'),
+    path('students/export-csv/', views.export_students_csv, name='export_students_csv'),
+    path('students/export-xlsx/', views.export_students_xlsx, name='export_students_xlsx'),
     path('students/sample-csv/', views.student_sample_csv, name='student_sample_csv'),
     path('students/sample-xlsx/', views.student_sample_xlsx, name='student_sample_xlsx'),
 
     path('allocate/', views.allocation_panel, name='allocation_panel'),
+    path('allocate/clear-history/', views.clear_allocation_history, name='clear_allocation_history'),
     path('allocate/send-emails/', views.send_allocation_emails_view, name='send_allocation_emails'),
     path('allocate/export-csv/', views.export_allocations_csv, name='export_allocations_csv'),
     path('allocate/export-xlsx/', views.export_allocations_xlsx, name='export_allocations_xlsx'),

@@ -24,10 +24,14 @@ from .services.tech_matcher import resync_student_raw_technologies
 from .services.csv_io import (
     build_allocations_csv,
     build_allocations_xlsx,
+    build_faculties_export_csv,
+    build_faculties_export_xlsx,
     build_sample_faculty_csv,
     build_sample_faculty_xlsx,
     build_sample_student_csv,
     build_sample_student_xlsx,
+    build_students_export_csv,
+    build_students_export_xlsx,
     import_faculties_csv,
     import_students_csv,
 )
@@ -427,18 +431,22 @@ def semester_delete(request, pk):
     return redirect('projects:program_list')
 
 
-@permission_required('coordinator.access')
-def faculty_list(request):
-    """List faculties with search, department, and specialization filtering."""
+def _filtered_faculties(request):
+    """Build filtered faculty queryset shared across list and export views."""
     is_scoped, scoped_dept = _scoped_context(request)
-    if is_scoped and scoped_dept is None:
-        messages.error(request, 'No department is assigned to your account.')
-        return redirect('projects:dashboard')
-
     query = request.GET.get('q', '').strip()
     dept, selected_dept = _selected_department(request)
     tech_id = request.GET.get('tech', '').strip()
     status = request.GET.get('status', '').strip()
+
+    if is_scoped and scoped_dept is None:
+        return Faculty.objects.none(), {
+            'query': query,
+            'selected_dept': '',
+            'selected_tech': tech_id,
+            'selected_status': status,
+            'is_dept_scoped': is_scoped,
+        }
 
     faculties = Faculty.objects.select_related('department').prefetch_related('specializations').annotate(
         student_count=Count('assigned_students')
@@ -458,18 +466,32 @@ def faculty_list(request):
     elif status == 'inactive':
         faculties = faculties.filter(is_active=False)
 
+    return faculties.distinct(), {
+        'query': query,
+        'selected_dept': selected_dept,
+        'selected_tech': tech_id,
+        'selected_status': status,
+        'is_dept_scoped': is_scoped,
+    }
+
+
+@permission_required('coordinator.access')
+def faculty_list(request):
+    """List faculties with search, department, and specialization filtering."""
+    is_scoped, scoped_dept = _scoped_context(request)
+    if is_scoped and scoped_dept is None:
+        messages.error(request, 'No department is assigned to your account.')
+        return redirect('projects:dashboard')
+
+    faculties, filters = _filtered_faculties(request)
     return render(
         request,
         'projects/faculty_list.html',
         {
-            'faculties': faculties.distinct(),
+            'faculties': faculties,
             'departments': [] if is_scoped else Department.objects.filter(is_active=True),
-            'is_dept_scoped': is_scoped,
             'technologies': Technology.objects.all(),
-            'query': query,
-            'selected_dept': selected_dept,
-            'selected_tech': tech_id,
-            'selected_status': status,
+            **filters,
         },
     )
 
@@ -999,6 +1021,76 @@ def send_allocation_emails_view(request):
     if selected_dept:
         target_url = f'{target_url}?dept={selected_dept}'
     return redirect(target_url)
+
+
+@permission_required('coordinator.access')
+@require_POST
+def clear_allocation_history(request):
+    """Delete recorded AllocationRun history (scoped to department when selected or HOD)."""
+    is_scoped, scoped_dept = _scoped_context(request)
+    if is_scoped and scoped_dept is None:
+        messages.error(request, 'No department is assigned to your account.')
+        return redirect('projects:dashboard')
+
+    dept, selected_dept = _selected_department(request)
+    qs = AllocationRun.objects.filter(department=dept) if dept else AllocationRun.objects.all()
+    deleted_count, _ = qs.delete()
+    scope_text = f' for {dept.code}' if dept else ''
+    messages.success(request, f'Removed {deleted_count} allocation history record(s){scope_text}.')
+
+    next_url = request.POST.get('next')
+    if next_url:
+        return redirect(next_url)
+    target_url = reverse('projects:allocation_panel')
+    if selected_dept:
+        target_url = f'{target_url}?dept={selected_dept}'
+    return redirect(target_url)
+
+
+@permission_required('coordinator.access')
+def export_faculties_csv(request):
+    """Download faculty list in re-importable CSV format."""
+    faculties, _ = _filtered_faculties(request)
+    csv_data = build_faculties_export_csv(faculties)
+    response = HttpResponse(csv_data, content_type='text/csv; charset=utf-8')
+    response['Content-Disposition'] = 'attachment; filename="gv_faculties_export.csv"'
+    return response
+
+
+@permission_required('coordinator.access')
+def export_faculties_xlsx(request):
+    """Download faculty list in re-importable Excel (.xlsx) format."""
+    faculties, _ = _filtered_faculties(request)
+    xlsx_bytes = build_faculties_export_xlsx(faculties)
+    response = HttpResponse(
+        xlsx_bytes,
+        content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    )
+    response['Content-Disposition'] = 'attachment; filename="gv_faculties_export.xlsx"'
+    return response
+
+
+@permission_required('coordinator.access')
+def export_students_csv(request):
+    """Download student list in re-importable CSV format."""
+    students, _ = _filtered_students(request)
+    csv_data = build_students_export_csv(students)
+    response = HttpResponse(csv_data, content_type='text/csv; charset=utf-8')
+    response['Content-Disposition'] = 'attachment; filename="gv_students_export.csv"'
+    return response
+
+
+@permission_required('coordinator.access')
+def export_students_xlsx(request):
+    """Download student list in re-importable Excel (.xlsx) format."""
+    students, _ = _filtered_students(request)
+    xlsx_bytes = build_students_export_xlsx(students)
+    response = HttpResponse(
+        xlsx_bytes,
+        content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    )
+    response['Content-Disposition'] = 'attachment; filename="gv_students_export.xlsx"'
+    return response
 
 
 @permission_required('coordinator.access')

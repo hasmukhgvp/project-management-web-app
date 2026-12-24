@@ -378,6 +378,80 @@ class CSVServicesTests(TestCase):
         self.assertTrue(load_workbook(io.BytesIO(build_sample_faculty_xlsx())).active.max_row >= 2)
         self.assertTrue(load_workbook(io.BytesIO(build_sample_student_xlsx())).active.max_row >= 2)
 
+    def test_export_faculties_and_students_roundtrip_reimport(self):
+        User = get_user_model()
+        admin_role = ensure_role('Administrator')
+        admin = User.objects.create_superuser(
+            username='expadmin',
+            email='expadmin@gujaratvidyapith.org',
+            password='pw123456',
+            role=admin_role,
+        )
+        cs = Department.objects.create(code='CS', name='Computer Science')
+        ai = Technology.objects.create(name='AI')
+        f = Faculty.objects.create(
+            employee_id='GV-R1',
+            name='Dr. Roundtrip',
+            department=cs,
+            email='rt@gujaratvidyapith.org',
+            designation='Professor',
+            max_students=4,
+            is_active=True,
+        )
+        f.specializations.add(ai)
+        s = Student.objects.create(
+            enrollment_no='2026RT01',
+            name='Roundtrip Student',
+            department=cs,
+            email='rts@gujaratvidyapith.org',
+            program='MCA',
+            semester=4,
+            project_title='Roundtrip AI',
+            project_description='Full description',
+        )
+        s.technologies.add(ai)
+
+        self.client.force_login(admin)
+
+        # Export faculties as Excel and CSV, delete Faculty, then re-import
+        fac_xlsx_resp = self.client.get(reverse('projects:export_faculties_xlsx'))
+        fac_csv_resp = self.client.get(reverse('projects:export_faculties_csv'))
+        self.assertEqual(fac_xlsx_resp.status_code, 200)
+        self.assertEqual(fac_csv_resp.status_code, 200)
+
+        Faculty.objects.all().delete()
+        f_upload = SimpleUploadedFile('fac_export.xlsx', fac_xlsx_resp.content, content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+        self.assertEqual(import_faculties_csv(f_upload)[:2], (1, 0))
+        re_f = Faculty.objects.get(employee_id='GV-R1')
+        self.assertEqual(re_f.department, cs)
+        self.assertEqual(re_f.max_students, 4)
+        self.assertEqual(list(re_f.specializations.all()), [ai])
+
+        # Re-import exported CSV too (updates cleanly)
+        f_csv_upload = SimpleUploadedFile('fac_export.csv', fac_csv_resp.content, content_type='text/csv')
+        self.assertEqual(import_faculties_csv(f_csv_upload)[:2], (0, 1))
+
+        # Export students as Excel and CSV, delete Student, then re-import
+        stu_xlsx_resp = self.client.get(reverse('projects:export_students_xlsx'))
+        stu_csv_resp = self.client.get(reverse('projects:export_students_csv'))
+        self.assertEqual(stu_xlsx_resp.status_code, 200)
+        self.assertEqual(stu_csv_resp.status_code, 200)
+
+        Student.objects.all().delete()
+        s_upload = SimpleUploadedFile('stu_export.xlsx', stu_xlsx_resp.content, content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+        self.assertEqual(import_students_csv(s_upload)[:2], (1, 0))
+        re_s = Student.objects.get(enrollment_no='2026RT01')
+        self.assertEqual(re_s.department, cs)
+        self.assertEqual(re_s.project_description, 'Full description')
+        self.assertEqual(list(re_s.technologies.all()), [ai])
+
+        # Re-import exported allocations Excel (friendly headers) also works cleanly
+        alloc_xlsx = self.client.get(reverse('projects:export_allocations_xlsx')).content
+        Student.objects.all().delete()
+        alloc_upload = SimpleUploadedFile('alloc_export.xlsx', alloc_xlsx, content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+        self.assertEqual(import_students_csv(alloc_upload)[:2], (1, 0))
+        self.assertEqual(Student.objects.get(enrollment_no='2026RT01').email, 'rts@gujaratvidyapith.org')
+
 
 class GVPAuthAndRBACTests(TestCase):
     def setUp(self):
@@ -846,6 +920,32 @@ class GVPAuthAndRBACTests(TestCase):
         self.client.post(reverse('projects:faculty_set_max_students', args=[f_math.pk]), {'max_students': ''})
         f_math.refresh_from_db()
         self.assertIsNone(f_math.max_students)
+
+    def test_clear_allocation_history_respects_department_scoping(self):
+        cs = Department.objects.create(code='CS', name='Computer Science')
+        math = Department.objects.create(code='MATH', name='Mathematics')
+        hod_role = ensure_role('HOD')
+        hod_cs = get_user_model().objects.create_user(
+            username='hod.cs',
+            email='hod.cs@gujaratvidyapith.org',
+            password='pw123456',
+            role=hod_role,
+            department=cs,
+        )
+
+        AllocationRun.objects.create(department=cs, mode=AllocationRun.Mode.UNASSIGNED_ONLY, assigned_count=5)
+        AllocationRun.objects.create(department=math, mode=AllocationRun.Mode.UNASSIGNED_ONLY, assigned_count=4)
+
+        # HOD of CS clearing history only removes CS runs, leaving Math untouched
+        self.client.force_login(hod_cs)
+        self.client.post(reverse('projects:clear_allocation_history'))
+        self.assertEqual(AllocationRun.objects.filter(department=cs).count(), 0)
+        self.assertEqual(AllocationRun.objects.filter(department=math).count(), 1)
+
+        # Admin clearing all history removes remaining runs
+        self.client.force_login(self.admin_user)
+        self.client.post(reverse('projects:clear_allocation_history'))
+        self.assertEqual(AllocationRun.objects.count(), 0)
 
     def test_user_admin_form_hashes_password(self):
         form = UserAdminForm(data={
