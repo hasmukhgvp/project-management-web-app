@@ -1,12 +1,12 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db.models import Count, Q
-from django.http import HttpResponse
+from django.http import HttpResponse, HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
-from accounts.rbac import get_active_view, permission_required
+from accounts.rbac import get_active_view, is_department_scoped, permission_required
 from .forms import (
     CSVImportForm,
     DepartmentForm,
@@ -34,11 +34,27 @@ from .services.csv_io import (
 
 
 def _selected_department(request) -> tuple[Department | None, str]:
+    if is_department_scoped(request.user):
+        dept = getattr(request.user, 'department', None)
+        return dept, str(dept.id) if dept else ''
     raw_dept = (request.GET.get('dept') or request.POST.get('dept') or '').strip()
     if not raw_dept:
         return None, ''
     dept = Department.objects.filter(pk=raw_dept).first() if raw_dept.isdigit() else None
     return dept, str(dept.id) if dept else ''
+
+
+def _scoped_context(request):
+    is_scoped = is_department_scoped(request.user)
+    scoped_dept = getattr(request.user, 'department', None) if is_scoped else None
+    return is_scoped, scoped_dept
+
+
+def _check_dept_access(request, dept_id: int | None):
+    is_scoped, scoped_dept = _scoped_context(request)
+    if is_scoped and (scoped_dept is None or dept_id != scoped_dept.id):
+        return HttpResponseForbidden('You do not have permission to access records outside your department.')
+    return None
 
 
 @login_required
@@ -73,9 +89,15 @@ def dashboard(request):
         )
         return render(request, 'projects/student_dashboard.html', {'student': student})
 
+    is_scoped, scoped_dept = _scoped_context(request)
     dept, selected_dept = _selected_department(request)
-    student_qs = Student.objects.filter(department=dept) if dept else Student.objects.all()
-    faculty_qs = Faculty.objects.filter(department=dept) if dept else Faculty.objects.all()
+    if is_scoped and scoped_dept is None:
+        student_qs = Student.objects.none()
+        faculty_qs = Faculty.objects.none()
+        messages.warning(request, 'No department is assigned to your account yet. Please contact the Administrator.')
+    else:
+        student_qs = Student.objects.filter(department=dept) if dept else Student.objects.all()
+        faculty_qs = Faculty.objects.filter(department=dept) if dept else Faculty.objects.all()
 
     total_students = student_qs.count()
     assigned_students = student_qs.filter(assigned_faculty__isnull=False).count()
@@ -111,7 +133,8 @@ def dashboard(request):
         request,
         'projects/dashboard.html',
         {
-            'departments': Department.objects.filter(is_active=True),
+            'departments': [] if is_scoped else Department.objects.filter(is_active=True),
+            'is_dept_scoped': is_scoped,
             'selected_dept': selected_dept,
             'current_dept': dept,
             'total_students': total_students,
@@ -213,7 +236,7 @@ def technology_edit(request, pk):
     )
 
 
-@permission_required('coordinator.access')
+@permission_required('admin.access')
 @require_POST
 def technology_delete(request, pk):
     """Delete a technology."""
@@ -224,7 +247,7 @@ def technology_delete(request, pk):
     return redirect('projects:technology_list')
 
 
-@permission_required('coordinator.access')
+@permission_required('admin.access')
 def department_list(request):
     """Manage academic departments across the university."""
     if request.method == 'POST':
@@ -248,7 +271,7 @@ def department_list(request):
     )
 
 
-@permission_required('coordinator.access')
+@permission_required('admin.access')
 def department_edit(request, pk):
     dept = get_object_or_404(Department, pk=pk)
     if request.method == 'POST':
@@ -262,7 +285,7 @@ def department_edit(request, pk):
     return render(request, 'projects/department_edit.html', {'form': form, 'department': dept})
 
 
-@permission_required('coordinator.access')
+@permission_required('admin.access')
 @require_POST
 def department_toggle_active(request, pk):
     dept = get_object_or_404(Department, pk=pk)
@@ -271,7 +294,7 @@ def department_toggle_active(request, pk):
     return redirect('projects:department_list')
 
 
-@permission_required('coordinator.access')
+@permission_required('admin.access')
 @require_POST
 def department_delete(request, pk):
     dept = get_object_or_404(Department, pk=pk)
@@ -284,15 +307,23 @@ def department_delete(request, pk):
 @permission_required('coordinator.access')
 def program_list(request):
     """Manage academic programmes and semesters shown in student registration."""
-    program_form = ProgramForm()
-    semester_form = SemesterForm()
+    is_scoped, scoped_dept = _scoped_context(request)
+    if is_scoped and scoped_dept is None:
+        messages.error(request, 'No department is assigned to your account.')
+        return redirect('projects:dashboard')
+
+    program_form = ProgramForm(scoped_department=scoped_dept)
+    semester_form = SemesterForm(scoped_department=scoped_dept)
 
     if request.method == 'POST':
         action = request.POST.get('action')
         if action == 'create_program':
-            program_form = ProgramForm(request.POST)
+            program_form = ProgramForm(request.POST, scoped_department=scoped_dept)
             if program_form.is_valid():
-                program = program_form.save()
+                program = program_form.save(commit=False)
+                if is_scoped:
+                    program.department = scoped_dept
+                program.save()
                 if program_form.cleaned_data.get('auto_create_semesters'):
                     for num in range(1, program.total_semesters + 1):
                         Semester.objects.get_or_create(
@@ -303,13 +334,15 @@ def program_list(request):
                 messages.success(request, f'Added programme "{program.code}".')
                 return redirect('projects:program_list')
         elif action == 'create_semester':
-            semester_form = SemesterForm(request.POST)
+            semester_form = SemesterForm(request.POST, scoped_department=scoped_dept)
             if semester_form.is_valid():
                 sem = semester_form.save()
                 messages.success(request, f'Added {sem} successfully.')
                 return redirect('projects:program_list')
 
     programs = Program.objects.select_related('department').prefetch_related('semesters').all()
+    if is_scoped:
+        programs = programs.filter(department=scoped_dept)
     return render(
         request,
         'projects/program_list.html',
@@ -325,14 +358,21 @@ def program_list(request):
 def program_edit(request, pk):
     """Edit an academic programme."""
     program = get_object_or_404(Program, pk=pk)
+    denied = _check_dept_access(request, program.department_id)
+    if denied:
+        return denied
+    is_scoped, scoped_dept = _scoped_context(request)
     if request.method == 'POST':
-        form = ProgramForm(request.POST, instance=program)
+        form = ProgramForm(request.POST, instance=program, scoped_department=scoped_dept)
         if form.is_valid():
-            form.save()
+            saved = form.save(commit=False)
+            if is_scoped:
+                saved.department = scoped_dept
+            saved.save()
             messages.success(request, f'Updated programme "{program.code}".')
             return redirect('projects:program_list')
     else:
-        form = ProgramForm(instance=program)
+        form = ProgramForm(instance=program, scoped_department=scoped_dept)
     return render(request, 'projects/program_edit.html', {'form': form, 'program': program})
 
 
@@ -340,6 +380,9 @@ def program_edit(request, pk):
 @require_POST
 def program_toggle_active(request, pk):
     program = get_object_or_404(Program, pk=pk)
+    denied = _check_dept_access(request, program.department_id)
+    if denied:
+        return denied
     program.is_active = not program.is_active
     program.save(update_fields=['is_active'])
     state = 'enabled' if program.is_active else 'disabled'
@@ -351,6 +394,9 @@ def program_toggle_active(request, pk):
 @require_POST
 def program_delete(request, pk):
     program = get_object_or_404(Program, pk=pk)
+    denied = _check_dept_access(request, program.department_id)
+    if denied:
+        return denied
     code = program.code
     program.delete()
     messages.success(request, f'Deleted programme "{code}".')
@@ -360,7 +406,10 @@ def program_delete(request, pk):
 @permission_required('coordinator.access')
 @require_POST
 def semester_toggle_active(request, pk):
-    semester = get_object_or_404(Semester, pk=pk)
+    semester = get_object_or_404(Semester.objects.select_related('program'), pk=pk)
+    denied = _check_dept_access(request, semester.program.department_id)
+    if denied:
+        return denied
     semester.is_active = not semester.is_active
     semester.save(update_fields=['is_active'])
     return redirect('projects:program_list')
@@ -369,7 +418,10 @@ def semester_toggle_active(request, pk):
 @permission_required('coordinator.access')
 @require_POST
 def semester_delete(request, pk):
-    semester = get_object_or_404(Semester, pk=pk)
+    semester = get_object_or_404(Semester.objects.select_related('program'), pk=pk)
+    denied = _check_dept_access(request, semester.program.department_id)
+    if denied:
+        return denied
     semester.delete()
     messages.success(request, 'Removed semester.')
     return redirect('projects:program_list')
@@ -378,6 +430,11 @@ def semester_delete(request, pk):
 @permission_required('coordinator.access')
 def faculty_list(request):
     """List faculties with search, department, and specialization filtering."""
+    is_scoped, scoped_dept = _scoped_context(request)
+    if is_scoped and scoped_dept is None:
+        messages.error(request, 'No department is assigned to your account.')
+        return redirect('projects:dashboard')
+
     query = request.GET.get('q', '').strip()
     dept, selected_dept = _selected_department(request)
     tech_id = request.GET.get('tech', '').strip()
@@ -406,7 +463,8 @@ def faculty_list(request):
         'projects/faculty_list.html',
         {
             'faculties': faculties.distinct(),
-            'departments': Department.objects.filter(is_active=True),
+            'departments': [] if is_scoped else Department.objects.filter(is_active=True),
+            'is_dept_scoped': is_scoped,
             'technologies': Technology.objects.all(),
             'query': query,
             'selected_dept': selected_dept,
@@ -419,14 +477,23 @@ def faculty_list(request):
 @permission_required('coordinator.access')
 def faculty_create(request):
     """Create a new faculty profile."""
+    is_scoped, scoped_dept = _scoped_context(request)
+    if is_scoped and scoped_dept is None:
+        messages.error(request, 'No department is assigned to your account.')
+        return redirect('projects:dashboard')
+
     if request.method == 'POST':
-        form = FacultyForm(request.POST)
+        form = FacultyForm(request.POST, scoped_department=scoped_dept)
         if form.is_valid():
-            faculty = form.save()
+            faculty = form.save(commit=False)
+            if is_scoped:
+                faculty.department = scoped_dept
+            faculty.save()
+            form.save_m2m()
             messages.success(request, f'Added faculty "{faculty.name}".')
             return redirect('projects:faculty_list')
     else:
-        form = FacultyForm()
+        form = FacultyForm(scoped_department=scoped_dept)
     return render(request, 'projects/faculty_form.html', {'form': form, 'is_edit': False})
 
 
@@ -434,14 +501,22 @@ def faculty_create(request):
 def faculty_edit(request, pk):
     """Edit an existing faculty profile."""
     faculty = get_object_or_404(Faculty, pk=pk)
+    denied = _check_dept_access(request, faculty.department_id)
+    if denied:
+        return denied
+    is_scoped, scoped_dept = _scoped_context(request)
     if request.method == 'POST':
-        form = FacultyForm(request.POST, instance=faculty)
+        form = FacultyForm(request.POST, instance=faculty, scoped_department=scoped_dept)
         if form.is_valid():
-            form.save()
+            saved = form.save(commit=False)
+            if is_scoped:
+                saved.department = scoped_dept
+            saved.save()
+            form.save_m2m()
             messages.success(request, f'Updated faculty "{faculty.name}".')
             return redirect('projects:faculty_list')
     else:
-        form = FacultyForm(instance=faculty)
+        form = FacultyForm(instance=faculty, scoped_department=scoped_dept)
     return render(
         request,
         'projects/faculty_form.html',
@@ -454,6 +529,9 @@ def faculty_edit(request, pk):
 def faculty_toggle_active(request, pk):
     """Toggle faculty active availability for project assignments."""
     faculty = get_object_or_404(Faculty, pk=pk)
+    denied = _check_dept_access(request, faculty.department_id)
+    if denied:
+        return denied
     faculty.is_active = not faculty.is_active
     faculty.save(update_fields=['is_active'])
     state = 'active' if faculty.is_active else 'inactive'
@@ -466,6 +544,9 @@ def faculty_toggle_active(request, pk):
 def faculty_delete(request, pk):
     """Delete a faculty profile."""
     faculty = get_object_or_404(Faculty, pk=pk)
+    denied = _check_dept_access(request, faculty.department_id)
+    if denied:
+        return denied
     name = faculty.name
     faculty.delete()
     messages.success(request, f'Deleted faculty "{name}".')
@@ -474,11 +555,21 @@ def faculty_delete(request, pk):
 
 def _filtered_students(request):
     """Build filtered student queryset shared across list, export, and report views."""
+    is_scoped, scoped_dept = _scoped_context(request)
     query = request.GET.get('q', '').strip()
     dept, selected_dept = _selected_department(request)
     tech_id = request.GET.get('tech', '').strip()
     faculty_id = request.GET.get('faculty', '').strip()
     status = request.GET.get('status', '').strip()
+
+    if is_scoped and scoped_dept is None:
+        return Student.objects.none(), {
+            'query': query,
+            'selected_dept': '',
+            'selected_tech': tech_id,
+            'selected_faculty': faculty_id,
+            'selected_status': status,
+        }
 
     students = Student.objects.select_related('assigned_faculty', 'department').prefetch_related('technologies')
     if dept:
@@ -512,24 +603,36 @@ def _filtered_students(request):
 @permission_required('coordinator.access')
 def student_list(request):
     """List students with filtering and quick reassignment controls."""
+    is_scoped, scoped_dept = _scoped_context(request)
+    if is_scoped and scoped_dept is None:
+        messages.error(request, 'No department is assigned to your account.')
+        return redirect('projects:dashboard')
+
     students, filters = _filtered_students(request)
+    faculty_qs = Faculty.objects.filter(is_active=True)
+    if is_scoped:
+        faculty_qs = faculty_qs.filter(department=scoped_dept)
+
     return render(
         request,
         'projects/student_list.html',
         {
             'students': students,
-            'departments': Department.objects.filter(is_active=True),
+            'departments': [] if is_scoped else Department.objects.filter(is_active=True),
+            'is_dept_scoped': is_scoped,
             'technologies': Technology.objects.all(),
-            'faculties': Faculty.objects.filter(is_active=True),
+            'faculties': faculty_qs,
             'status_choices': Student.AllocationStatus.choices,
             **filters,
         },
     )
 
 
-def _save_student_form(form: StudentForm, previous_faculty_id):
+def _save_student_form(form: StudentForm, previous_faculty_id, *, forced_department=None):
     """Save student form and keep allocation_status consistent with faculty edits."""
     student = form.save(commit=False)
+    if forced_department is not None:
+        student.department = forced_department
     if student.assigned_faculty_id is None:
         student.allocation_status = Student.AllocationStatus.UNASSIGNED
     elif student.assigned_faculty_id != previous_faculty_id:
@@ -542,14 +645,23 @@ def _save_student_form(form: StudentForm, previous_faculty_id):
 @permission_required('coordinator.access')
 def student_create(request):
     """Create a new student and project record."""
+    is_scoped, scoped_dept = _scoped_context(request)
+    if is_scoped and scoped_dept is None:
+        messages.error(request, 'No department is assigned to your account.')
+        return redirect('projects:dashboard')
+
     if request.method == 'POST':
-        form = StudentForm(request.POST)
+        form = StudentForm(request.POST, scoped_department=scoped_dept)
         if form.is_valid():
-            student = _save_student_form(form, previous_faculty_id=None)
+            student = _save_student_form(
+                form,
+                previous_faculty_id=None,
+                forced_department=scoped_dept if is_scoped else None,
+            )
             messages.success(request, f'Added student "{student.name}".')
             return redirect('projects:student_list')
     else:
-        form = StudentForm()
+        form = StudentForm(scoped_department=scoped_dept)
     return render(request, 'projects/student_form.html', {'form': form, 'is_edit': False})
 
 
@@ -557,15 +669,23 @@ def student_create(request):
 def student_edit(request, pk):
     """Edit an existing student and project record."""
     student = get_object_or_404(Student, pk=pk)
+    denied = _check_dept_access(request, student.department_id)
+    if denied:
+        return denied
+    is_scoped, scoped_dept = _scoped_context(request)
     previous_faculty_id = student.assigned_faculty_id
     if request.method == 'POST':
-        form = StudentForm(request.POST, instance=student)
+        form = StudentForm(request.POST, instance=student, scoped_department=scoped_dept)
         if form.is_valid():
-            _save_student_form(form, previous_faculty_id=previous_faculty_id)
+            _save_student_form(
+                form,
+                previous_faculty_id=previous_faculty_id,
+                forced_department=scoped_dept if is_scoped else None,
+            )
             messages.success(request, f'Updated student "{student.name}".')
             return redirect('projects:student_list')
     else:
-        form = StudentForm(instance=student)
+        form = StudentForm(instance=student, scoped_department=scoped_dept)
     return render(
         request,
         'projects/student_form.html',
@@ -578,6 +698,9 @@ def student_edit(request, pk):
 def student_delete(request, pk):
     """Delete a student record."""
     student = get_object_or_404(Student, pk=pk)
+    denied = _check_dept_access(request, student.department_id)
+    if denied:
+        return denied
     name = student.name
     student.delete()
     messages.success(request, f'Deleted student "{name}".')
@@ -589,6 +712,9 @@ def student_delete(request, pk):
 def student_toggle_lock(request, pk):
     """Lock or unlock a student's faculty assignment."""
     student = get_object_or_404(Student, pk=pk)
+    denied = _check_dept_access(request, student.department_id)
+    if denied:
+        return denied
     student.is_locked = not student.is_locked
     student.save(update_fields=['is_locked'])
     state = 'locked' if student.is_locked else 'unlocked'
@@ -601,6 +727,9 @@ def student_toggle_lock(request, pk):
 def student_quick_assign(request, pk):
     """Manually assign or unassign a faculty guide directly from the list."""
     student = get_object_or_404(Student, pk=pk)
+    denied = _check_dept_access(request, student.department_id)
+    if denied:
+        return denied
     faculty_id = request.POST.get('faculty_id', '').strip()
     if not faculty_id:
         student.assigned_faculty = None
@@ -609,6 +738,8 @@ def student_quick_assign(request, pk):
         messages.info(request, f'Cleared faculty assignment for {student.name}.')
     else:
         faculty = get_object_or_404(Faculty, pk=faculty_id)
+        if _check_dept_access(request, faculty.department_id):
+            return HttpResponseForbidden('Selected faculty belongs to another department.')
         if student.department_id and faculty.department_id and student.department_id != faculty.department_id:
             messages.error(
                 request,
@@ -634,11 +765,19 @@ def _handle_csv_import(
     show_create_missing_option=False,
 ):
     """Shared handler for Faculty and Student CSV/Excel bulk import pages."""
+    is_scoped, scoped_dept = _scoped_context(request)
+    if is_scoped and scoped_dept is None:
+        messages.error(request, 'No department is assigned to your account.')
+        return redirect('projects:dashboard')
+
     if request.method == 'POST':
-        form = CSVImportForm(request.POST, request.FILES)
+        form = CSVImportForm(request.POST, request.FILES, scoped_department=scoped_dept)
         if form.is_valid():
             try:
-                kwargs = {'default_department': form.cleaned_data.get('default_department')}
+                kwargs = {
+                    'default_department': scoped_dept if is_scoped else form.cleaned_data.get('default_department'),
+                    'enforce_department': scoped_dept if is_scoped else None,
+                }
                 if show_create_missing_option:
                     kwargs['create_missing_techs'] = form.cleaned_data.get('create_missing_techs', False)
                 created, updated, row_notices = importer_fn(form.cleaned_data['csv_file'], **kwargs)
@@ -654,7 +793,7 @@ def _handle_csv_import(
             except Exception as exc:
                 messages.error(request, f'File import failed: {exc}')
     else:
-        form = CSVImportForm()
+        form = CSVImportForm(scoped_department=scoped_dept)
 
     return render(
         request,
@@ -735,9 +874,14 @@ def student_sample_xlsx(request):
 @permission_required('coordinator.access')
 def allocation_panel(request):
     """Run balanced random allocation (strictly per department) and inspect distribution."""
+    is_scoped, scoped_dept = _scoped_context(request)
+    if is_scoped and scoped_dept is None:
+        messages.error(request, 'No department is assigned to your account.')
+        return redirect('projects:dashboard')
+
     active_departments = list(Department.objects.filter(is_active=True).order_by('code'))
     dept, selected_dept = _selected_department(request)
-    if dept is None and active_departments:
+    if not is_scoped and dept is None and active_departments:
         dept = active_departments[0]
         selected_dept = str(dept.id)
     if request.method == 'POST':
@@ -789,7 +933,8 @@ def allocation_panel(request):
         request,
         'projects/allocation_panel.html',
         {
-            'departments': Department.objects.filter(is_active=True),
+            'departments': [] if is_scoped else Department.objects.filter(is_active=True),
+            'is_dept_scoped': is_scoped,
             'selected_dept': selected_dept,
             'current_dept': dept,
             'faculties': faculties,
@@ -808,6 +953,10 @@ def allocation_panel(request):
 @require_POST
 def send_allocation_emails_view(request):
     """Send allocation notification emails to assigned students and faculties."""
+    is_scoped, scoped_dept = _scoped_context(request)
+    if is_scoped and scoped_dept is None:
+        messages.error(request, 'No department is assigned to your account.')
+        return redirect('projects:dashboard')
     dept, selected_dept = _selected_department(request)
     try:
         dispatch = send_allocation_emails(department=dept)
@@ -852,6 +1001,10 @@ def export_allocations_xlsx(request):
 @permission_required('coordinator.access')
 def allocation_report(request):
     """Print-ready allocation report across departments or for a selected department."""
+    is_scoped, scoped_dept = _scoped_context(request)
+    if is_scoped and scoped_dept is None:
+        messages.error(request, 'No department is assigned to your account.')
+        return redirect('projects:dashboard')
     dept, selected_dept = _selected_department(request)
     faculty_qs = Faculty.objects.filter(is_active=True)
     student_qs = Student.objects.all()
@@ -870,7 +1023,8 @@ def allocation_report(request):
         request,
         'projects/report_print.html',
         {
-            'departments': Department.objects.filter(is_active=True),
+            'departments': [] if is_scoped else Department.objects.filter(is_active=True),
+            'is_dept_scoped': is_scoped,
             'selected_dept': selected_dept,
             'current_dept': dept,
             'faculties': faculties,

@@ -16,6 +16,6 @@ class GVPAuthBackend(BaseBackend):
     def get_user(self, user_id):
         from accounts.models import User
         try:
-            return User.objects.select_related('role', 'student_profile', 'faculty_profile').get(pk=user_id)
+            return User.objects.select_related('role', 'department', 'student_profile', 'faculty_profile').get(pk=user_id)
         except User.DoesNotExist:
             return None

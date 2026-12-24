@@ -87,6 +87,13 @@ class User(AbstractBaseUser, PermissionsMixin):
     full_name = models.CharField(max_length=150)
     email = models.EmailField(max_length=255, unique=True)
     role = models.ForeignKey(Role, null=True, blank=True, on_delete=models.PROTECT, related_name='users')
+    department = models.ForeignKey(
+        'projects.Department',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='users',
+    )
     is_active = models.BooleanField(default=True)
     is_staff = models.BooleanField(default=False)
     failed_attempts = models.IntegerField(default=0)

@@ -33,11 +33,17 @@ class ProgramForm(forms.ModelForm):
             'total_semesters': forms.NumberInput(attrs={'min': 1, 'max': 12}),
         }
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, scoped_department=None, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields['department'].queryset = Department.objects.filter(is_active=True)
-        self.fields['department'].required = False
-        self.fields['department'].empty_label = '-- Optional / Shared --'
+        if scoped_department is not None:
+            self.fields['department'].queryset = Department.objects.filter(pk=scoped_department.pk)
+            self.fields['department'].initial = scoped_department
+            self.fields['department'].required = True
+            self.fields['department'].empty_label = None
+        else:
+            self.fields['department'].queryset = Department.objects.filter(is_active=True)
+            self.fields['department'].required = False
+            self.fields['department'].empty_label = '-- Optional / Shared --'
 
 
 class SemesterForm(forms.ModelForm):
@@ -50,6 +56,11 @@ class SemesterForm(forms.ModelForm):
             'number': forms.NumberInput(attrs={'min': 1, 'max': 12, 'placeholder': 'e.g., 4'}),
             'label': forms.TextInput(attrs={'placeholder': 'Optional label, e.g., Semester 4 (Project)'}),
         }
+
+    def __init__(self, *args, scoped_department=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        if scoped_department is not None:
+            self.fields['program'].queryset = Program.objects.filter(department=scoped_department)
 
 
 class TechnologyForm(forms.ModelForm):
@@ -84,11 +95,17 @@ class FacultyForm(forms.ModelForm):
             'is_active': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
         }
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, scoped_department=None, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields['department'].queryset = Department.objects.filter(is_active=True)
-        self.fields['department'].required = False
-        self.fields['department'].empty_label = '-- Select Department --'
+        if scoped_department is not None:
+            self.fields['department'].queryset = Department.objects.filter(pk=scoped_department.pk)
+            self.fields['department'].initial = scoped_department
+            self.fields['department'].required = True
+            self.fields['department'].empty_label = None
+        else:
+            self.fields['department'].queryset = Department.objects.filter(is_active=True)
+            self.fields['department'].required = False
+            self.fields['department'].empty_label = '-- Select Department --'
 
 
 class StudentForm(forms.ModelForm):
@@ -122,12 +139,21 @@ class StudentForm(forms.ModelForm):
             'is_locked': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
         }
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, scoped_department=None, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields['department'].queryset = Department.objects.filter(is_active=True)
-        self.fields['department'].required = False
-        self.fields['department'].empty_label = '-- Select Department --'
-        self.fields['assigned_faculty'].queryset = Faculty.objects.filter(is_active=True)
+        if scoped_department is not None:
+            self.fields['department'].queryset = Department.objects.filter(pk=scoped_department.pk)
+            self.fields['department'].initial = scoped_department
+            self.fields['department'].required = True
+            self.fields['department'].empty_label = None
+            self.fields['assigned_faculty'].queryset = Faculty.objects.filter(
+                is_active=True, department=scoped_department
+            )
+        else:
+            self.fields['department'].queryset = Department.objects.filter(is_active=True)
+            self.fields['department'].required = False
+            self.fields['department'].empty_label = '-- Select Department --'
+            self.fields['assigned_faculty'].queryset = Faculty.objects.filter(is_active=True)
         self.fields['assigned_faculty'].required = False
 
     def clean(self):
@@ -166,6 +192,16 @@ class CSVImportForm(forms.Form):
         initial=False,
         label='Create new technologies if not found in the system (otherwise leave unmatched for random fallback or alias mapping)',
     )
+
+    def __init__(self, *args, scoped_department=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        if scoped_department is not None:
+            self.fields['default_department'].queryset = Department.objects.filter(pk=scoped_department.pk)
+            self.fields['default_department'].initial = scoped_department
+            self.fields['default_department'].required = True
+            self.fields['default_department'].empty_label = None
+        else:
+            self.fields['default_department'].queryset = Department.objects.filter(is_active=True)
 
     def clean_csv_file(self):
         uploaded = self.cleaned_data['csv_file']

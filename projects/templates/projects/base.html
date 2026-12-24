@@ -29,10 +29,23 @@
               <option value="Faculty" {% if gvp_active_view == "Faculty" %}selected{% endif %}>Faculty</option>
             </select>
           </form>
+        {% elif gvp_role == "HOD" and gvp_has_faculty_profile %}
+          <form method="post" action="{% url 'accounts:switch_view' %}" style="margin-bottom:0.75rem;">
+            {% csrf_token %}
+            <label for="active_view_select" style="color:#f8efe4; font-size:0.78rem; margin-bottom:0.25rem;">👁️ View as</label>
+            <select id="active_view_select" name="active_view" class="sidebar-select" onchange="this.form.submit()">
+              <option value="HOD" {% if gvp_active_view == "HOD" %}selected{% endif %}>Head of Department</option>
+              <option value="Faculty" {% if gvp_active_view == "Faculty" %}selected{% endif %}>Faculty</option>
+            </select>
+          </form>
         {% endif %}
 
-        {% if gvp_active_view == "Administrator" or gvp_active_view == "Coordinator" %}
-          <div class="sidebar-caption">Manages faculties, students, technologies &amp; balanced allocation.</div>
+        {% if gvp_active_view == "Administrator" %}
+          <div class="sidebar-caption">Manages departments, HODs, programmes, faculties, students &amp; allocations.</div>
+        {% elif gvp_active_view == "HOD" or gvp_active_view == "Coordinator" %}
+          <div class="sidebar-caption">
+            {% if gvp_department %}Scoped to: <strong>{{ gvp_department.code }} · {{ gvp_department.name }}</strong>{% else %}No department assigned yet.{% endif %}
+          </div>
         {% elif gvp_active_view == "Faculty" %}
           <div class="sidebar-caption">View students assigned to your guidance.</div>
         {% elif gvp_active_view == "Student" %}
@@ -42,13 +55,16 @@
         <nav class="sidebar-nav">
           <a href="{% url 'projects:dashboard' %}" class="nav-link {% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}">📊 Dashboard</a>
 
-          {% if gvp_active_view == "Administrator" or gvp_active_view == "Coordinator" %}
+          {% if gvp_active_view == "Administrator" or gvp_active_view == "HOD" or gvp_active_view == "Coordinator" %}
             <a href="{% url 'projects:allocation_panel' %}" class="nav-link {% if 'allocation' in request.resolver_match.url_name or 'allocate' in request.path %}active{% endif %}">🔀 Allocate Projects</a>
             <a href="{% url 'projects:student_list' %}" class="nav-link {% if 'student' in request.resolver_match.url_name %}active{% endif %}">🎓 Students</a>
             <a href="{% url 'projects:faculty_list' %}" class="nav-link {% if 'faculty' in request.resolver_match.url_name %}active{% endif %}">👩‍🏫 Faculties</a>
             <a href="{% url 'projects:technology_list' %}" class="nav-link {% if 'technology' in request.resolver_match.url_name %}active{% endif %}">🏷️ Technologies</a>
-            <a href="{% url 'projects:department_list' %}" class="nav-link {% if 'department' in request.resolver_match.url_name %}active{% endif %}">🏢 Departments</a>
             <a href="{% url 'projects:program_list' %}" class="nav-link {% if 'program' in request.resolver_match.url_name or 'semester' in request.resolver_match.url_name %}active{% endif %}">🏛️ Programmes</a>
+            {% if gvp_active_view == "Administrator" %}
+              <a href="{% url 'projects:department_list' %}" class="nav-link {% if 'department' in request.resolver_match.url_name %}active{% endif %}">🏢 Departments</a>
+              <a href="{% url 'accounts:user_list' %}" class="nav-link {% if 'user_' in request.resolver_match.url_name %}active{% endif %}">👥 Users &amp; HODs</a>
+            {% endif %}
           {% elif gvp_active_view == "Student" %}
             <a href="{% url 'projects:student_self_project' %}" class="nav-link {% if request.resolver_match.url_name == 'student_self_project' %}active{% endif %}">📝 My Project</a>
           {% endif %}

@@ -6,11 +6,16 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import login as auth_login, logout as auth_logout, update_session_auth_hash
 from django.contrib.auth.decorators import login_required
-from django.shortcuts import redirect, render
+from django.core.mail import EmailMultiAlternatives
+from django.db.models import Q
+from django.shortcuts import get_object_or_404, redirect, render
+from django.template.loader import render_to_string
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods, require_POST
 
-from accounts.models import User
+from accounts.forms import PortalUserForm
+from accounts.models import Role, User
+from accounts.rbac import permission_required
 from accounts.services import (
     authenticate_google_user,
     authenticate_user_credentials,
@@ -81,9 +86,14 @@ def logout_view(request):
 @login_required
 @require_POST
 def switch_view_mode(request):
-    if request.user.role and request.user.role.name == 'Administrator':
+    role_name = request.user.role.name if getattr(request.user, 'role', None) else ''
+    if role_name == 'Administrator':
         target = request.POST.get('active_view', 'Administrator')
         if target in ('Administrator', 'Faculty'):
+            request.session['active_view'] = target
+    elif role_name == 'HOD' and hasattr(request.user, 'faculty_profile'):
+        target = request.POST.get('active_view', 'HOD')
+        if target in ('HOD', 'Faculty'):
             request.session['active_view'] = target
     return redirect('projects:dashboard')
 
@@ -386,3 +396,148 @@ def profile_view(request):
             'faculty_profile': faculty_profile,
         },
     )
+
+
+def _send_welcome_email(request, user: User, raw_password: str = '') -> tuple[bool, str | None]:
+    if not user.email:
+        return False, 'User has no email address.'
+    login_url = request.build_absolute_uri(reverse('accounts:login'))
+    context = {
+        'user': user,
+        'role_name': user.role.name if user.role else 'User',
+        'department': user.department,
+        'login_url': login_url,
+        'raw_password': raw_password,
+    }
+    subject = f'[Gujarat Vidyapith] Portal Account Access ({context["role_name"]})'
+    text_body = render_to_string('accounts/emails/user_welcome.txt', context)
+    html_body = render_to_string('accounts/emails/user_welcome.html', context)
+    msg = EmailMultiAlternatives(
+        subject=subject,
+        body=text_body,
+        from_email=getattr(settings, 'DEFAULT_FROM_EMAIL', 'noreply@gujaratvidyapith.org'),
+        to=[user.email],
+    )
+    msg.attach_alternative(html_body, 'text/html')
+    try:
+        msg.send()
+        return True, None
+    except Exception as exc:
+        return False, str(exc)
+
+
+@permission_required('admin.access')
+def user_list(request):
+    from projects.models import Department
+
+    query = request.GET.get('q', '').strip()
+    role_id = request.GET.get('role', '').strip()
+    dept_id = request.GET.get('dept', '').strip()
+
+    users_qs = User.objects.select_related('role', 'department').order_by('role__name', 'username')
+    if query:
+        users_qs = users_qs.filter(
+            Q(username__icontains=query)
+            | Q(full_name__icontains=query)
+            | Q(email__icontains=query)
+        )
+    if role_id:
+        users_qs = users_qs.filter(role_id=role_id)
+    if dept_id:
+        users_qs = users_qs.filter(department_id=dept_id)
+
+    return render(
+        request,
+        'accounts/user_list.html',
+        {
+            'users_list': users_qs,
+            'roles': Role.objects.order_by('name'),
+            'departments': Department.objects.filter(is_active=True).order_by('code'),
+            'query': query,
+            'selected_role': role_id,
+            'selected_dept': dept_id,
+        },
+    )
+
+
+@permission_required('admin.access')
+def user_create(request):
+    if request.method == 'POST':
+        form = PortalUserForm(request.POST)
+        if form.is_valid():
+            user = form.save()
+            msg = f'Created account "{user.username}" ({user.role.name}).'
+            if form.cleaned_data.get('send_welcome_email'):
+                ok, err = _send_welcome_email(request, user, raw_password=form.cleaned_data.get('password', ''))
+                if ok:
+                    msg += f' Login email sent to {user.email}.'
+                else:
+                    messages.warning(request, f'Account created, but welcome email failed: {err}')
+            messages.success(request, msg)
+            return redirect('accounts:user_list')
+    else:
+        form = PortalUserForm()
+    return render(request, 'accounts/user_form.html', {'form': form, 'is_edit': False})
+
+
+@permission_required('admin.access')
+def user_edit(request, pk):
+    target_user = get_object_or_404(User, pk=pk)
+    if request.method == 'POST':
+        form = PortalUserForm(request.POST, instance=target_user)
+        if form.is_valid():
+            user = form.save()
+            msg = f'Updated account "{user.username}".'
+            if form.cleaned_data.get('send_welcome_email'):
+                ok, err = _send_welcome_email(request, user, raw_password=form.cleaned_data.get('password', ''))
+                if ok:
+                    msg += f' Account notice emailed to {user.email}.'
+                else:
+                    messages.warning(request, f'Account updated, but email failed: {err}')
+            messages.success(request, msg)
+            return redirect('accounts:user_list')
+    else:
+        form = PortalUserForm(instance=target_user)
+    return render(
+        request,
+        'accounts/user_form.html',
+        {'form': form, 'target_user': target_user, 'is_edit': True},
+    )
+
+
+@permission_required('admin.access')
+@require_POST
+def user_toggle_active(request, pk):
+    target_user = get_object_or_404(User, pk=pk)
+    if target_user.pk == request.user.pk:
+        messages.error(request, 'You cannot deactivate your own currently signed-in account.')
+        return redirect('accounts:user_list')
+    target_user.is_active = not target_user.is_active
+    target_user.save(update_fields=['is_active'])
+    state = 'enabled' if target_user.is_active else 'disabled'
+    messages.info(request, f'Account "{target_user.username}" is now {state}.')
+    return redirect('accounts:user_list')
+
+
+@permission_required('admin.access')
+@require_POST
+def user_unlock(request, pk):
+    target_user = get_object_or_404(User, pk=pk)
+    target_user.account_locked = False
+    target_user.failed_attempts = 0
+    target_user.save(update_fields=['account_locked', 'failed_attempts'])
+    messages.success(request, f'Unlocked account "{target_user.username}".')
+    return redirect('accounts:user_list')
+
+
+@permission_required('admin.access')
+@require_POST
+def user_delete(request, pk):
+    target_user = get_object_or_404(User, pk=pk)
+    if target_user.pk == request.user.pk:
+        messages.error(request, 'You cannot delete your own currently signed-in account.')
+        return redirect('accounts:user_list')
+    username = target_user.username
+    target_user.delete()
+    messages.success(request, f'Deleted user "{username}".')
+    return redirect('accounts:user_list')

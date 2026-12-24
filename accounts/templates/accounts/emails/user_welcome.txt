@@ -1,0 +1,16 @@
+Dear {{ user.full_name }},
+
+Your account on the Gujarat Vidyapith Project Allocation System has been created/updated by the administrator.
+
+Login Details:
+- Portal URL: {{ login_url }}
+- Role: {{ role_name }}
+{% if department %}- Department: {{ department.code }} · {{ department.name }}
+{% endif %}- Username / Email: {{ user.username }} / {{ user.email }}
+{% if raw_password %}- Password: {{ raw_password }}
+{% endif %}
+Please sign in and change your password from Profile & Password after your first login.
+
+Regards,
+Project Allocation System
+Gujarat Vidyapith

@@ -1,0 +1,113 @@
+{% extends 'projects/base.html' %}
+
+{% block title %}Users &amp; HOD Access | GV Project Allocation System{% endblock %}
+
+{% block content %}
+<div class="card-header" style="margin-bottom:1rem;">
+  <div>
+    <h1 class="page-title" style="margin-bottom:0.2rem;">Users &amp; Head of Department Access</h1>
+    <p class="caption" style="margin-bottom:0;">Create HOD, Coordinator, Faculty, or Admin login accounts and assign departments</p>
+  </div>
+  <div>
+    <a href="{% url 'accounts:user_create' %}" class="btn btn-primary">+ Add User / HOD</a>
+  </div>
+</div>
+
+<div class="card">
+  <form method="get" class="form-grid" style="align-items:end;">
+    <div class="form-group" style="margin-bottom:0;">
+      <label>Search</label>
+      <input type="text" name="q" value="{{ query }}" placeholder="Username, name, or email" />
+    </div>
+    <div class="form-group" style="margin-bottom:0;">
+      <label>Role</label>
+      <select name="role">
+        <option value="">All Roles</option>
+        {% for r in roles %}
+          <option value="{{ r.id }}" {% if selected_role == r.id|stringformat:'s' %}selected{% endif %}>{{ r.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="form-group" style="margin-bottom:0;">
+      <label>Department</label>
+      <select name="dept">
+        <option value="">All Departments</option>
+        {% for d in departments %}
+          <option value="{{ d.id }}" {% if selected_dept == d.id|stringformat:'s' %}selected{% endif %}>{{ d.code }} · {{ d.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div style="display:flex; gap:0.5rem;">
+      <button type="submit" class="btn btn-primary" style="flex:1;">Filter</button>
+      <a href="{% url 'accounts:user_list' %}" class="btn btn-secondary">Reset</a>
+    </div>
+  </form>
+</div>
+
+{% if users_list %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Name &amp; Username</th>
+          <th>Email</th>
+          <th>Role</th>
+          <th>Department</th>
+          <th>Status</th>
+          <th style="text-align:right;">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for u in users_list %}
+        <tr>
+          <td>
+            <strong>{{ u.full_name|default:u.username }}</strong>
+            <div style="font-size:0.78rem; color:var(--muted);">@{{ u.username }}</div>
+          </td>
+          <td>{{ u.email }}</td>
+          <td><span class="badge badge-tech">{{ u.role.name|default:"None" }}</span></td>
+          <td>
+            {% if u.department %}
+              <span class="badge badge-tech">{{ u.department.code }}</span>
+              <span style="font-size:0.8rem; color:var(--muted);">{{ u.department.name }}</span>
+            {% else %}
+              <span style="color:var(--muted); font-size:0.82rem;">All / Unassigned</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if u.account_locked %}
+              <span class="badge badge-manual">🔒 Locked</span>
+            {% elif u.is_active %}
+              <span class="badge badge-active">Active</span>
+            {% else %}
+              <span class="badge badge-inactive">Inactive</span>
+            {% endif %}
+          </td>
+          <td style="text-align:right; white-space:nowrap;">
+            <a href="{% url 'accounts:user_edit' u.pk %}" class="btn btn-secondary btn-sm">Edit</a>
+            {% if u.account_locked %}
+              <form method="post" action="{% url 'accounts:user_unlock' u.pk %}" style="display:inline;">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-warning btn-sm">Unlock</button>
+              </form>
+            {% endif %}
+            {% if u.pk != request.user.pk %}
+              <form method="post" action="{% url 'accounts:user_toggle_active' u.pk %}" style="display:inline;">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-secondary btn-sm">{% if u.is_active %}Disable{% else %}Enable{% endif %}</button>
+              </form>
+              <form method="post" action="{% url 'accounts:user_delete' u.pk %}" style="display:inline;" onsubmit="return confirm('Delete user {{ u.username }}?');">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+              </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% else %}
+  <div class="card"><p class="caption" style="margin-bottom:0;">No users found matching your criteria.</p></div>
+{% endif %}
+{% endblock %}

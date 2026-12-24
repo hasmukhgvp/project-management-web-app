@@ -6,6 +6,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
+from accounts.admin import UserAdminForm
 from accounts.bootstrap import bootstrap_roles_and_admins
 from accounts.models import LoginLog, Role
 from accounts.services import (
@@ -449,7 +450,7 @@ class GVPAuthAndRBACTests(TestCase):
         self.assertTrue(admin.is_superuser)
         self.assertEqual(admin.role.name, 'Administrator')
         self.assertIsNotNone(authenticate_user_credentials('envadmin@gujaratvidyapith.org', 'EnvPassword123!'))
-        self.assertEqual(Role.objects.count(), 4)
+        self.assertEqual(Role.objects.count(), 5)
         # No dummy academic data created
         self.assertEqual(Department.objects.count(), 0)
         self.assertEqual(Program.objects.count(), 0)
@@ -569,6 +570,148 @@ class GVPAuthAndRBACTests(TestCase):
         self.assertEqual(dispatch.students_skipped, 1)
         self.assertEqual(dispatch.faculties_sent, 1)
         self.assertEqual(dispatch.faculties_skipped, 0)
+
+    def test_admin_creates_hod_and_enforces_strict_department_scoping(self):
+        cs = Department.objects.create(code='CS', name='Computer Science')
+        math = Department.objects.create(code='MATH', name='Mathematics')
+        hod_role = ensure_role('HOD')
+
+        f_cs = Faculty.objects.create(employee_id='CS-F1', name='CS Faculty', department=cs, is_active=True)
+        f_math = Faculty.objects.create(employee_id='M-F1', name='Math Faculty', department=math, is_active=True)
+        s_cs = Student.objects.create(enrollment_no='CS001', name='CS Student', department=cs)
+        s_math = Student.objects.create(enrollment_no='M001', name='Math Student', department=math)
+
+        self.client.force_login(self.admin_user)
+        # Missing department for HOD fails validation
+        bad_resp = self.client.post(
+            reverse('accounts:user_create'),
+            {
+                'username': 'hod.cs',
+                'full_name': 'HOD CS',
+                'email': 'hod.cs@gujaratvidyapith.org',
+                'password': 'hodpassword123',
+                'role': str(hod_role.id),
+                'department': '',
+                'is_active': 'on',
+            },
+        )
+        self.assertEqual(bad_resp.status_code, 200)
+        self.assertFalse(get_user_model().objects.filter(username='hod.cs').exists())
+
+        # Valid HOD creation with welcome email and linked faculty profile
+        mail.outbox.clear()
+        ok_resp = self.client.post(
+            reverse('accounts:user_create'),
+            {
+                'username': 'hod.cs',
+                'full_name': 'HOD CS',
+                'email': 'hod.cs@gujaratvidyapith.org',
+                'password': 'hodpassword123',
+                'role': str(hod_role.id),
+                'department': str(cs.id),
+                'faculty_profile': str(f_cs.id),
+                'is_active': 'on',
+                'send_welcome_email': 'on',
+            },
+            follow=True,
+        )
+        self.assertEqual(ok_resp.status_code, 200)
+        hod_user = get_user_model().objects.get(username='hod.cs')
+        self.assertEqual(hod_user.department, cs)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn('hodpassword123', mail.outbox[0].body)
+        self.assertIsNotNone(authenticate_user_credentials('hod.cs@gujaratvidyapith.org', 'hodpassword123'))
+
+        # Sign in as HOD of CS
+        self.client.force_login(hod_user)
+        # Cannot access admin-only user list or department management
+        self.assertEqual(self.client.get(reverse('accounts:user_list')).status_code, 302)
+        self.assertEqual(self.client.get(reverse('projects:department_list')).status_code, 302)
+
+        # Student list only shows CS student, never Math student
+        st_resp = self.client.get(reverse('projects:student_list'))
+        self.assertContains(st_resp, 'CS Student')
+        self.assertNotContains(st_resp, 'Math Student')
+
+        # Attempting to edit/assign Math student or Math faculty returns 403
+        self.assertEqual(self.client.get(reverse('projects:student_edit', args=[s_math.pk])).status_code, 403)
+        self.assertEqual(self.client.get(reverse('projects:faculty_edit', args=[f_math.pk])).status_code, 403)
+
+        # HOD runs allocation -> only CS student is assigned; Math student stays unassigned
+        self.client.post(reverse('projects:allocation_panel'), {'mode': 'unassigned_only'})
+        s_cs.refresh_from_db()
+        s_math.refresh_from_db()
+        self.assertEqual(s_cs.assigned_faculty, f_cs)
+        self.assertIsNone(s_math.assigned_faculty)
+
+        # HOD CSV import skips rows belonging to another department
+        csv_upload = SimpleUploadedFile(
+            'students.csv',
+            b'enrollment_no,name,department\nCS002,CS Two,CS\nM002,Math Two,MATH\n',
+            content_type='text/csv',
+        )
+        self.client.post(reverse('projects:student_import'), {'csv_file': csv_upload, 'default_department': str(cs.id)})
+        self.assertTrue(Student.objects.filter(enrollment_no='CS002', department=cs).exists())
+        self.assertFalse(Student.objects.filter(enrollment_no='M002').exists())
+
+        # HOD with faculty profile can switch view to Faculty
+        self.client.post(reverse('accounts:switch_view'), {'active_view': 'Faculty'})
+        self.assertContains(self.client.get(reverse('projects:dashboard')), 'CS Student')
+
+    def test_hod_can_change_password_after_login(self):
+        cs = Department.objects.create(code='CS', name='Computer Science')
+        hod_role = ensure_role('HOD')
+        hod = get_user_model().objects.create_user(
+            username='hod.cs',
+            email='hod.cs@gujaratvidyapith.org',
+            password='initialPassword1',
+            full_name='HOD CS',
+            role=hod_role,
+            department=cs,
+        )
+
+        # Sign in via login view with initial password
+        login_resp = self.client.post(
+            reverse('accounts:login'),
+            {'username': 'hod.cs@gujaratvidyapith.org', 'password': 'initialPassword1'},
+            follow=True,
+        )
+        self.assertEqual(login_resp.status_code, 200)
+
+        # Change password on Profile & Password page
+        pw_resp = self.client.post(
+            reverse('accounts:profile'),
+            {
+                'action': 'change_password',
+                'current_password': 'initialPassword1',
+                'new_password': 'brandNewPassword9',
+                'confirm_password': 'brandNewPassword9',
+            },
+            follow=True,
+        )
+        self.assertEqual(pw_resp.status_code, 200)
+        self.assertContains(pw_resp, 'Your password has been updated.')
+        # Remains authenticated after password change
+        self.assertEqual(self.client.get(reverse('projects:dashboard')).status_code, 200)
+
+        # Sign out and verify old password fails while new password works
+        self.client.post(reverse('accounts:logout'))
+        self.assertIsNone(authenticate_user_credentials('hod.cs@gujaratvidyapith.org', 'initialPassword1'))
+        self.assertEqual(authenticate_user_credentials('hod.cs@gujaratvidyapith.org', 'brandNewPassword9'), hod)
+
+    def test_user_admin_form_hashes_password(self):
+        form = UserAdminForm(data={
+            'username': 'admin_created',
+            'full_name': 'Admin Created',
+            'email': 'ac@gujaratvidyapith.org',
+            'role': self.faculty_role.id,
+            'is_active': True,
+            'new_password': 'plainpassword123',
+        })
+        self.assertTrue(form.is_valid(), form.errors)
+        created = form.save()
+        self.assertTrue(created.password.startswith('$2'))
+        self.assertIsNotNone(authenticate_user_credentials('ac@gujaratvidyapith.org', 'plainpassword123'))
 
     def test_password_reset_flow(self):
         _, token = create_password_reset(self.faculty_user)

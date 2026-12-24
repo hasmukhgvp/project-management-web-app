@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<body style="margin:0; padding:24px; background-color:#f7f3eb; font-family:'Inter', Arial, sans-serif; color:#3e3122;">
+  <div style="max-width:580px; margin:0 auto; background:#fffdf5; border:1px solid #d8c3a5; border-radius:12px; overflow:hidden;">
+    <div style="background:#5b381d; color:#ffffff; padding:18px 24px;">
+      <div style="font-size:18px; font-weight:700;">Gujarat Vidyapith</div>
+      <div style="font-size:13px; color:#f8efe4;">Project Allocation Portal — Account Access</div>
+    </div>
+    <div style="padding:22px 24px; font-size:14px; line-height:1.55;">
+      <p style="margin-top:0;">Dear <strong>{{ user.full_name }}</strong>,</p>
+      <p>Your account on the <strong>Gujarat Vidyapith Project Allocation System</strong> is ready.</p>
+      <table style="width:100%; border-collapse:collapse; margin:14px 0; font-size:14px;">
+        <tr><td style="padding:6px 0; color:#705d48; width:145px;">Portal URL</td><td style="padding:6px 0;"><a href="{{ login_url }}">{{ login_url }}</a></td></tr>
+        <tr><td style="padding:6px 0; color:#705d48;">Role</td><td style="padding:6px 0;"><strong>{{ role_name }}</strong></td></tr>
+        {% if department %}
+        <tr><td style="padding:6px 0; color:#705d48;">Department</td><td style="padding:6px 0;">{{ department.code }} · {{ department.name }}</td></tr>
+        {% endif %}
+        <tr><td style="padding:6px 0; color:#705d48;">Username / Email</td><td style="padding:6px 0;">{{ user.username }} / {{ user.email }}</td></tr>
+        {% if raw_password %}
+        <tr><td style="padding:6px 0; color:#705d48;">Password</td><td style="padding:6px 0;"><code>{{ raw_password }}</code></td></tr>
+        {% endif %}
+      </table>
+      <p style="margin-bottom:0; color:#705d48; font-size:13px;">
+        Please sign in and update your password from <strong>Profile &amp; Password</strong>.
+      </p>
+    </div>
+  </div>
+</body>
+</html>

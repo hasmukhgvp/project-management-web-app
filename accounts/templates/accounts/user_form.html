@@ -1,0 +1,71 @@
+{% extends 'projects/base.html' %}
+
+{% block title %}{% if is_edit %}Edit{% else %}Add{% endif %} User / HOD | GV Project Allocation System{% endblock %}
+
+{% block content %}
+<div class="card" style="max-width:740px;">
+  <h1 class="page-title">{% if is_edit %}Edit User: {{ target_user.username }}{% else %}Create User / HOD Account{% endif %}</h1>
+  <p class="caption">
+    Assign the <strong>HOD</strong> role and select their <strong>Department</strong> to restrict their access to only that department.
+  </p>
+
+  <form method="post">
+    {% csrf_token %}
+    <div class="form-grid">
+      <div class="form-group">
+        <label>Full Name</label>
+        {{ form.full_name }}
+        {% if form.full_name.errors %}<div class="alert alert-danger">{{ form.full_name.errors }}</div>{% endif %}
+      </div>
+      <div class="form-group">
+        <label>Email</label>
+        {{ form.email }}
+        {% if form.email.errors %}<div class="alert alert-danger">{{ form.email.errors }}</div>{% endif %}
+      </div>
+      <div class="form-group">
+        <label>Username</label>
+        {{ form.username }}
+        {% if form.username.errors %}<div class="alert alert-danger">{{ form.username.errors }}</div>{% endif %}
+      </div>
+      <div class="form-group">
+        <label>{{ form.password.label }}</label>
+        {{ form.password }}
+        {% if form.password.errors %}<div class="alert alert-danger">{{ form.password.errors }}</div>{% endif %}
+      </div>
+      <div class="form-group">
+        <label>Role</label>
+        {{ form.role }}
+        {% if form.role.errors %}<div class="alert alert-danger">{{ form.role.errors }}</div>{% endif %}
+      </div>
+      <div class="form-group">
+        <label>Department (required for HOD / Coordinator)</label>
+        {{ form.department }}
+        {% if form.department.errors %}<div class="alert alert-danger">{{ form.department.errors }}</div>{% endif %}
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label>{{ form.faculty_profile.label }}</label>
+      {{ form.faculty_profile }}
+      {% if form.faculty_profile.errors %}<div class="alert alert-danger">{{ form.faculty_profile.errors }}</div>{% endif %}
+    </div>
+
+    <div class="form-group">
+      <label class="checkbox-item" for="{{ form.is_active.id_for_label }}">
+        {{ form.is_active }} <span>Active (allow sign in)</span>
+      </label>
+    </div>
+
+    <div class="form-group">
+      <label class="checkbox-item" for="{{ form.send_welcome_email.id_for_label }}">
+        {{ form.send_welcome_email }} <span>{{ form.send_welcome_email.label }}</span>
+      </label>
+    </div>
+
+    <div style="display:flex; gap:0.75rem; margin-top:1rem;">
+      <button type="submit" class="btn btn-primary">{% if is_edit %}Save Changes{% else %}Create User{% endif %}</button>
+      <a href="{% url 'accounts:user_list' %}" class="btn btn-secondary">Cancel</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

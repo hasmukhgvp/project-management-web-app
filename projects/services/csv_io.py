@@ -90,7 +90,12 @@ def _read_tabular_rows(file_obj) -> tuple[list[str], list[dict[str, str]]]:
 
 
 @transaction.atomic
-def import_faculties_csv(file_obj, *, default_department: Department | None = None) -> tuple[int, int, list[str]]:
+def import_faculties_csv(
+    file_obj,
+    *,
+    default_department: Department | None = None,
+    enforce_department: Department | None = None,
+) -> tuple[int, int, list[str]]:
     """Import or update Faculty records from a CSV or Excel (.xlsx) file."""
     headers, rows = _read_tabular_rows(file_obj)
     required = {'employee_id', 'name'}
@@ -110,7 +115,19 @@ def import_faculties_csv(file_obj, *, default_department: Department | None = No
 
         is_active_raw = row.get('is_active', 'true').lower()
         is_active = is_active_raw not in {'false', '0', 'no', 'inactive'}
-        dept = _resolve_department(row.get('department', ''), fallback=default_department)
+        raw_dept = row.get('department', '')
+        if enforce_department is not None:
+            if raw_dept and raw_dept.lower() not in {
+                enforce_department.code.lower(),
+                enforce_department.name.lower(),
+            }:
+                errors.append(
+                    f'Row {idx} ({emp_id}): skipped because department "{raw_dept}" does not match {enforce_department.code}.'
+                )
+                continue
+            dept = enforce_department
+        else:
+            dept = _resolve_department(raw_dept, fallback=default_department)
 
         defaults = {
             'name': name,
@@ -145,6 +162,7 @@ def import_students_csv(
     *,
     create_missing_techs: bool = False,
     default_department: Department | None = None,
+    enforce_department: Department | None = None,
 ) -> tuple[int, int, list[str]]:
     """Import or update Student records from a CSV or Excel (.xlsx) file with smart tech resolution."""
     headers, rows = _read_tabular_rows(file_obj)
@@ -173,10 +191,22 @@ def import_students_csv(
         raw_techs = row.get('technologies', '')
         prog_code = row.get('program') or 'MCA'
         prog_ref = Program.objects.filter(code__iexact=prog_code).first()
-        dept = _resolve_department(
-            row.get('department', ''),
-            fallback=default_department or (prog_ref.department if prog_ref else None),
-        )
+        raw_dept = row.get('department', '')
+        if enforce_department is not None:
+            if raw_dept and raw_dept.lower() not in {
+                enforce_department.code.lower(),
+                enforce_department.name.lower(),
+            }:
+                errors.append(
+                    f'Row {idx} ({enrollment_no}): skipped because department "{raw_dept}" does not match {enforce_department.code}.'
+                )
+                continue
+            dept = enforce_department
+        else:
+            dept = _resolve_department(
+                raw_dept,
+                fallback=default_department or (prog_ref.department if prog_ref else None),
+            )
         defaults = {
             'name': name,
             'email': row.get('email', ''),

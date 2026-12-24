@@ -7,10 +7,22 @@ from django.shortcuts import redirect
 
 DEFAULT_ROLE_PERMISSIONS: dict[str, set[str]] = {
     'Administrator': {'admin.access', 'coordinator.access', 'faculty.access', 'student.access'},
+    'HOD': {'coordinator.access', 'faculty.access'},
     'Coordinator': {'coordinator.access', 'faculty.access'},
     'Faculty': {'faculty.access'},
     'Student': {'student.access'},
 }
+
+DEPARTMENT_SCOPED_ROLES = {'HOD', 'Coordinator'}
+
+
+def is_department_scoped(user) -> bool:
+    if not user or not getattr(user, 'is_authenticated', False):
+        return False
+    if getattr(user, 'is_superuser', False):
+        return False
+    role_name = user.role.name if getattr(user, 'role', None) else ''
+    return role_name in DEPARTMENT_SCOPED_ROLES
 
 
 def has_permission(user, permission_code: str) -> bool:
@@ -39,6 +51,9 @@ def get_active_view(request) -> str:
     if role_name == 'Administrator':
         view = request.session.get('active_view', 'Administrator')
         return view if view in ('Administrator', 'Faculty') else 'Administrator'
+    if role_name == 'HOD' and hasattr(user, 'faculty_profile'):
+        view = request.session.get('active_view', 'HOD')
+        return view if view in ('HOD', 'Faculty') else 'HOD'
     return role_name
 
 

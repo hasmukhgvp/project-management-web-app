@@ -58,10 +58,12 @@
               <td><span class="badge badge-tech">{{ tech.student_count }}</span></td>
               <td style="text-align:right; white-space:nowrap;">
                 <a href="{% url 'projects:technology_edit' tech.pk %}" class="btn btn-secondary btn-sm">Edit</a>
+                {% if gvp_active_view == "Administrator" %}
                 <form method="post" action="{% url 'projects:technology_delete' tech.pk %}" style="display:inline;" onsubmit="return confirm('Delete {{ tech.name }}?');">
                   {% csrf_token %}
                   <button type="submit" class="btn btn-danger btn-sm">Delete</button>
                 </form>
+                {% endif %}
               </td>
             </tr>
             {% endfor %}
