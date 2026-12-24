@@ -117,6 +117,11 @@ class Faculty(models.Model):
         blank=True,
         related_name='faculties',
     )
+    max_students = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        help_text='Optional ceiling for maximum students assigned to this faculty. Leave blank for automatic equal balance.',
+    )
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
 

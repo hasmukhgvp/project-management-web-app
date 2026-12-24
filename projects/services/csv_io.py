@@ -135,6 +135,19 @@ def import_faculties_csv(
             'designation': row.get('designation') or 'Assistant Professor',
             'is_active': is_active,
         }
+        if 'max_students' in row:
+            raw_max = row.get('max_students', '')
+            if raw_max == '':
+                defaults['max_students'] = None
+            else:
+                try:
+                    parsed_max = int(raw_max)
+                    if parsed_max < 0:
+                        raise ValueError
+                    defaults['max_students'] = parsed_max
+                except ValueError:
+                    errors.append(f'Row {idx} ({emp_id}): invalid max_students "{raw_max}", left blank.')
+                    defaults['max_students'] = None
         if dept is not None or 'department' in row:
             defaults['department'] = dept
 
@@ -331,10 +344,10 @@ def build_allocations_xlsx(students) -> bytes:
     return _build_workbook_bytes('Allocations', _allocation_headers(), _allocation_rows(students))
 
 
-_FACULTY_SAMPLE_HEADERS = ['employee_id', 'name', 'department', 'email', 'designation', 'specializations', 'is_active']
+_FACULTY_SAMPLE_HEADERS = ['employee_id', 'name', 'department', 'email', 'designation', 'max_students', 'specializations', 'is_active']
 _FACULTY_SAMPLE_ROWS = [
-    ['GV-CS-01', 'Dr. Asha Patel', 'CS', 'asha.patel@gujaratvidyapith.org', 'Professor', 'AI; Machine Learning', 'true'],
-    ['GV-CS-02', 'Prof. Rajesh Desai', 'CS', 'rajesh.desai@gujaratvidyapith.org', 'Assistant Professor', 'Mobile App; Web Development', 'true'],
+    ['GV-CS-01', 'Dr. Asha Patel', 'CS', 'asha.patel@gujaratvidyapith.org', 'Professor', 5, 'AI; Machine Learning', 'true'],
+    ['GV-CS-02', 'Prof. Rajesh Desai', 'CS', 'rajesh.desai@gujaratvidyapith.org', 'Assistant Professor', '', 'Mobile App; Web Development', 'true'],
 ]
 
 _STUDENT_SAMPLE_HEADERS = ['enrollment_no', 'name', 'department', 'email', 'program', 'semester', 'project_title', 'project_description', 'technologies']

@@ -37,7 +37,7 @@ class TechnologyAdmin(admin.ModelAdmin):
 
 @admin.register(Faculty)
 class FacultyAdmin(admin.ModelAdmin):
-    list_display = ('employee_id', 'name', 'designation', 'is_active', 'assigned_count')
+    list_display = ('employee_id', 'name', 'department', 'designation', 'max_students', 'is_active', 'assigned_count')
     list_filter = ('is_active', 'specializations')
     search_fields = ('employee_id', 'name', 'email')
     filter_horizontal = ('specializations',)

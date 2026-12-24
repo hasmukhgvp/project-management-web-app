@@ -159,6 +159,60 @@ class BalancedAllocationTests(TestCase):
         with self.assertRaises(ValueError):
             run_balanced_allocation()
 
+    def test_faculty_max_students_higher_ceiling_sets_exact_limit_then_balances_rest(self):
+        """30 students, 10 faculties, F1 max_students=5 -> F1 gets 5 (AI matched first), remaining 25 split across 9."""
+        faculties = self._create_faculties(
+            10,
+            specializations_map={1: [self.ai], 2: [self.web], 3: [self.mobile]},
+        )
+        faculties[0].max_students = 5
+        faculties[0].save()
+
+        self._create_students(30, tech_fn=lambda i: [self.ai] if i <= 3 else [self.web] if i <= 15 else [])
+
+        result = run_balanced_allocation(seed=11)
+        self.assertEqual(result.assigned_count, 30)
+        self.assertEqual(result.unassigned_count, 0)
+        self.assertEqual(faculties[0].assigned_students.count(), 5)
+        # All 3 AI students matched to F1 first
+        self.assertEqual(
+            faculties[0].assigned_students.filter(allocation_status=Student.AllocationStatus.MATCHED).count(),
+            3,
+        )
+        other_counts = sorted(f.assigned_students.count() for f in faculties[1:])
+        self.assertEqual(sum(other_counts), 25)
+        self.assertEqual(other_counts, [2] * 2 + [3] * 7)
+
+    def test_faculty_max_students_lower_and_zero_ceiling(self):
+        """Lower ceiling (2) and zero ceiling (0) cap those faculties and spread remaining evenly."""
+        faculties = self._create_faculties(5)
+        faculties[0].max_students = 2
+        faculties[0].save()
+        faculties[1].max_students = 0
+        faculties[1].save()
+        self._create_students(14)
+
+        run_balanced_allocation(seed=22)
+        self.assertEqual(faculties[0].assigned_students.count(), 2)
+        self.assertEqual(faculties[1].assigned_students.count(), 0)
+        other_counts = sorted(f.assigned_students.count() for f in faculties[2:])
+        self.assertEqual(other_counts, [4, 4, 4])
+
+    def test_all_faculties_capped_below_student_count_leaves_overflow_unassigned(self):
+        """20 students across 5 faculties all capped at 3 -> 15 assigned, 5 left unassigned with warning."""
+        faculties = self._create_faculties(5)
+        for f in faculties:
+            f.max_students = 3
+            f.save()
+        self._create_students(20)
+
+        result = run_balanced_allocation(seed=33)
+        self.assertEqual(result.assigned_count, 15)
+        self.assertEqual(result.unassigned_count, 5)
+        self.assertIn('Warning: 5 student(s) remained unassigned', result.message)
+        self.assertEqual([f.assigned_students.count() for f in faculties], [3] * 5)
+        self.assertEqual(Student.objects.filter(assigned_faculty__isnull=True).count(), 5)
+
     def test_multi_department_allocation_isolation(self):
         """Allocating one department assigns only its students to its own faculties."""
         cs = Department.objects.create(code='CS', name='Computer Science')
@@ -187,12 +241,14 @@ class BalancedAllocationTests(TestCase):
 class CSVServicesTests(TestCase):
     def test_import_faculties_and_students_with_blank_technologies_and_export(self):
         faculty_csv = (
-            'employee_id,name,email,designation,specializations,is_active\n'
-            'GV-01,Dr. Asha,asha@gv.org,Professor,"AI; Data Science",true\n'
-            'GV-02,Prof. Raj,raj@gv.org,Assistant Professor,Mobile App,true\n'
+            'employee_id,name,email,designation,max_students,specializations,is_active\n'
+            'GV-01,Dr. Asha,asha@gv.org,Professor,5,"AI; Data Science",true\n'
+            'GV-02,Prof. Raj,raj@gv.org,Assistant Professor,,Mobile App,true\n'
         ).encode('utf-8')
         created, updated, errors = import_faculties_csv(io.BytesIO(faculty_csv))
         self.assertEqual((created, updated, errors), (2, 0, []))
+        self.assertEqual(Faculty.objects.get(employee_id='GV-01').max_students, 5)
+        self.assertIsNone(Faculty.objects.get(employee_id='GV-02').max_students)
         self.assertEqual(Faculty.objects.count(), 2)
         self.assertEqual(Technology.objects.count(), 3)
 
@@ -744,6 +800,52 @@ class GVPAuthAndRBACTests(TestCase):
         # Dean with linked faculty profile can switch to Faculty view
         self.client.post(reverse('accounts:switch_view'), {'active_view': 'Faculty'})
         self.assertContains(self.client.get(reverse('projects:dashboard')), 'CS Student')
+
+    def test_admin_hod_and_dean_can_set_faculty_max_students_with_scoping(self):
+        cs = Department.objects.create(code='CS', name='Computer Science')
+        math = Department.objects.create(code='MATH', name='Mathematics')
+        hod_role = ensure_role('HOD')
+        dean_role = ensure_role('Dean')
+
+        f_cs = Faculty.objects.create(employee_id='CS-F1', name='CS Faculty', department=cs, is_active=True)
+        f_math = Faculty.objects.create(employee_id='M-F1', name='Math Faculty', department=math, is_active=True)
+
+        User = get_user_model()
+        hod = User.objects.create_user(
+            username='hod.cs',
+            email='hod.cs@gujaratvidyapith.org',
+            password='pw123456',
+            role=hod_role,
+            department=cs,
+        )
+        dean = User.objects.create_user(
+            username='dean.gvp',
+            email='dean@gujaratvidyapith.org',
+            password='pw123456',
+            role=dean_role,
+        )
+
+        # Admin can set max_students on any faculty
+        self.client.force_login(self.admin_user)
+        self.client.post(reverse('projects:faculty_set_max_students', args=[f_math.pk]), {'max_students': '4'})
+        f_math.refresh_from_db()
+        self.assertEqual(f_math.max_students, 4)
+
+        # HOD can set max_students on CS faculty, but gets 403 on Math faculty
+        self.client.force_login(hod)
+        self.client.post(reverse('projects:faculty_set_max_students', args=[f_cs.pk]), {'max_students': '6'})
+        f_cs.refresh_from_db()
+        self.assertEqual(f_cs.max_students, 6)
+        self.assertEqual(
+            self.client.post(reverse('projects:faculty_set_max_students', args=[f_math.pk]), {'max_students': '1'}).status_code,
+            403,
+        )
+
+        # Dean can clear/update max_students across departments
+        self.client.force_login(dean)
+        self.client.post(reverse('projects:faculty_set_max_students', args=[f_math.pk]), {'max_students': ''})
+        f_math.refresh_from_db()
+        self.assertIsNone(f_math.max_students)
 
     def test_user_admin_form_hashes_password(self):
         form = UserAdminForm(data={

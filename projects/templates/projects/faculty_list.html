@@ -64,6 +64,7 @@
           <th>Name &amp; Designation</th>
           <th>Specializations</th>
           <th>Students</th>
+          <th>Max Ceiling</th>
           <th>Status</th>
           <th style="text-align:right;">Actions</th>
         </tr>
@@ -86,6 +87,14 @@
             {% endfor %}
           </td>
           <td><span class="badge badge-tech" style="font-size:0.85rem;">{{ faculty.student_count }}</span></td>
+          <td style="min-width:140px;">
+            <form method="post" action="{% url 'projects:faculty_set_max_students' faculty.pk %}" style="display:flex; gap:0.35rem; align-items:center;">
+              {% csrf_token %}
+              <input type="hidden" name="next" value="{{ request.get_full_path }}" />
+              <input type="number" name="max_students" min="0" value="{{ faculty.max_students|default_if_none:'' }}" placeholder="Auto" style="width:72px; padding:0.3rem 0.45rem; font-size:0.83rem;" />
+              <button type="submit" class="btn btn-secondary btn-sm">Set</button>
+            </form>
+          </td>
           <td>
             <form method="post" action="{% url 'projects:faculty_toggle_active' faculty.pk %}">
               {% csrf_token %}

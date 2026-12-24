@@ -43,7 +43,9 @@
           {% for tech in faculty.specializations.all %}{{ tech.name }}{% if not forloop.last %}, {% endif %}{% empty %}None{% endfor %}
         </span>
       </div>
-      <strong>Count: {{ faculty.student_count }}</strong>
+      <strong>
+        Count: {{ faculty.student_count }}{% if faculty.max_students is not None %} (Max: {{ faculty.max_students }}){% endif %}
+      </strong>
     </div>
 
     {% if faculty.assigned_students.all %}

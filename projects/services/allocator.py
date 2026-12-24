@@ -16,6 +16,7 @@ class AllocationResult:
     assigned_count: int
     matched_count: int
     fallback_count: int
+    unassigned_count: int
     message: str
 
 
@@ -26,21 +27,50 @@ def _compute_target_loads(
     rng: random.Random,
 ) -> dict[int, int]:
     """
-    Compute fair target student counts per faculty using water-filling.
+    Compute target student counts per faculty honoring per-faculty max_students ceilings.
 
-    Ensures every active faculty ends up with floor(N/F) or ceil(N/F) students
-    when starting fresh, and balances remaining slots fairly when locked
-    assignments already exist.
+    1. Faculties with max_students set are allocated up to their ceiling first.
+    2. Remaining unassigned students are evenly water-filled across uncapped faculties.
+    3. If all faculties are capped and total remaining capacity < num_to_assign,
+       overflow students are left unassigned rather than exceeding any ceiling.
     """
     target_loads = dict(locked_counts)
-    faculty_ids = [f.id for f in faculties]
-    rng.shuffle(faculty_ids)
+    capped = [f for f in faculties if f.max_students is not None]
+    uncapped = [f for f in faculties if f.max_students is None]
 
-    for _ in range(num_to_assign):
-        min_load = min(target_loads.values())
-        candidates = [fid for fid in faculty_ids if target_loads[fid] == min_load]
-        chosen_id = rng.choice(candidates)
-        target_loads[chosen_id] += 1
+    capped_slots = {
+        f.id: max(0, f.max_students - locked_counts[f.id])
+        for f in capped
+    }
+    total_capped_slots = sum(capped_slots.values())
+
+    if total_capped_slots <= num_to_assign:
+        for f in capped:
+            target_loads[f.id] += capped_slots[f.id]
+        rem_to_assign = num_to_assign - total_capped_slots
+    else:
+        capped_ids = [f.id for f in capped]
+        rng.shuffle(capped_ids)
+        remaining_cap = dict(capped_slots)
+        for _ in range(num_to_assign):
+            eligible_ids = [fid for fid in capped_ids if remaining_cap[fid] > 0]
+            if not eligible_ids:
+                break
+            min_load = min(target_loads[fid] for fid in eligible_ids)
+            candidates = [fid for fid in eligible_ids if target_loads[fid] == min_load]
+            chosen_id = rng.choice(candidates)
+            target_loads[chosen_id] += 1
+            remaining_cap[chosen_id] -= 1
+        rem_to_assign = 0
+
+    if rem_to_assign > 0 and uncapped:
+        uncapped_ids = [f.id for f in uncapped]
+        rng.shuffle(uncapped_ids)
+        for _ in range(rem_to_assign):
+            min_load = min(target_loads[fid] for fid in uncapped_ids)
+            candidates = [fid for fid in uncapped_ids if target_loads[fid] == min_load]
+            chosen_id = rng.choice(candidates)
+            target_loads[chosen_id] += 1
 
     return target_loads
 
@@ -54,8 +84,8 @@ def run_balanced_allocation(
     seed: int | None = None,
 ) -> AllocationResult:
     """
-    Assign students to active faculties using a strict equal-balance,
-    specialization-first, random-fallback algorithm (optionally scoped to a department).
+    Assign students to active faculties using per-faculty max_students ceilings,
+    even balancing across remaining faculties, specialization matching, and random fallback.
     """
     rng = random.Random(seed)
     if department is None and Department.objects.filter(is_active=True).exists():
@@ -99,6 +129,7 @@ def run_balanced_allocation(
             assigned_count=0,
             matched_count=0,
             fallback_count=0,
+            unassigned_count=0,
             message='No unassigned students found to allocate.',
         )
 
@@ -116,12 +147,11 @@ def run_balanced_allocation(
         for s in to_assign
     }
 
-    # Phase 1: Specialization-matched assignment within fair per-faculty caps.
+    # Phase 1: Specialization-matched assignment within target slots.
     with_tech = [s for s in to_assign if student_techs[s.id]]
     without_tech = [s for s in to_assign if not student_techs[s.id]]
 
     rng.shuffle(with_tech)
-    # Most Constrained Variable ordering: students with fewer matching faculties go first.
     with_tech.sort(
         key=lambda s: sum(
             1
@@ -132,6 +162,7 @@ def run_balanced_allocation(
 
     matched_count = 0
     unmatched_overflow: list[Student] = []
+    assigned_students: list[Student] = []
 
     for student in with_tech:
         s_tech_ids = student_techs[student.id]
@@ -146,7 +177,6 @@ def run_balanced_allocation(
 
         min_load = min(current_loads[fid] for fid in eligible)
         min_load_candidates = [fid for fid in eligible if current_loads[fid] == min_load]
-        # Among equally loaded matching faculties, prefer higher tech overlap, breaking ties randomly.
         max_overlap = max(len(s_tech_ids & faculty_techs[fid]) for fid in min_load_candidates)
         best_candidates = [
             fid
@@ -160,14 +190,17 @@ def run_balanced_allocation(
         remaining_slots[chosen_fid] -= 1
         current_loads[chosen_fid] += 1
         matched_count += 1
+        assigned_students.append(student)
 
-    # Phase 2: Random balanced fallback for undefined-subject or overflow students.
+    # Phase 2: Random fallback for undefined-subject or overflow students.
     fallback_pool = without_tech + unmatched_overflow
     rng.shuffle(fallback_pool)
     fallback_count = 0
 
     for student in fallback_pool:
         available = [fid for fid, slots in remaining_slots.items() if slots > 0]
+        if not available:
+            break
         min_load = min(current_loads[fid] for fid in available)
         min_load_candidates = [fid for fid in available if current_loads[fid] == min_load]
         chosen_fid = rng.choice(min_load_candidates)
@@ -177,31 +210,44 @@ def run_balanced_allocation(
         remaining_slots[chosen_fid] -= 1
         current_loads[chosen_fid] += 1
         fallback_count += 1
+        assigned_students.append(student)
 
-    Student.objects.bulk_update(to_assign, ['assigned_faculty', 'allocation_status'])
+    if assigned_students:
+        Student.objects.bulk_update(assigned_students, ['assigned_faculty', 'allocation_status'])
+
+    actual_assigned = matched_count + fallback_count
+    leftover_unassigned = len(to_assign) - actual_assigned
 
     scope_label = f' ({department.code})' if department else ''
+    notes = (
+        f'Allocated {actual_assigned} students across {len(faculties)} active faculties{scope_label} '
+        f'({matched_count} specialization matched, {fallback_count} random fallback).'
+    )
+    if leftover_unassigned > 0:
+        notes += (
+            f' Warning: {leftover_unassigned} student(s) remained unassigned because '
+            'all active faculties reached their max_students ceiling.'
+        )
+
     run = AllocationRun.objects.create(
         run_by=user if (user and user.is_authenticated) else None,
         department=department,
         mode=mode,
         total_students=len(all_students),
         active_faculties=len(faculties),
-        assigned_count=len(to_assign),
+        assigned_count=actual_assigned,
         matched_count=matched_count,
         fallback_count=fallback_count,
-        notes=(
-            f'Allocated {len(to_assign)} students across {len(faculties)} active faculties{scope_label} '
-            f'({matched_count} specialization matched, {fallback_count} random fallback).'
-        ),
+        notes=notes,
     )
 
     return AllocationResult(
         run=run,
         total_students=len(all_students),
         active_faculties=len(faculties),
-        assigned_count=len(to_assign),
+        assigned_count=actual_assigned,
         matched_count=matched_count,
         fallback_count=fallback_count,
-        message=run.notes,
+        unassigned_count=leftover_unassigned,
+        message=notes,
     )

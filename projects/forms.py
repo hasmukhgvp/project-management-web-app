@@ -85,12 +85,13 @@ class FacultyForm(forms.ModelForm):
 
     class Meta:
         model = Faculty
-        fields = ['department', 'employee_id', 'name', 'email', 'designation', 'specializations', 'is_active']
+        fields = ['department', 'employee_id', 'name', 'email', 'designation', 'max_students', 'specializations', 'is_active']
         widgets = {
             'employee_id': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'e.g., GV-01'}),
             'name': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Dr. ...'}),
             'email': forms.EmailInput(attrs={'class': 'form-control'}),
             'designation': forms.TextInput(attrs={'class': 'form-control'}),
+            'max_students': forms.NumberInput(attrs={'class': 'form-control', 'min': 0, 'placeholder': 'Leave blank for auto-balance'}),
             'specializations': forms.CheckboxSelectMultiple(),
             'is_active': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
         }

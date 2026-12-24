@@ -28,6 +28,7 @@ urlpatterns = [
     path('faculties/new/', views.faculty_create, name='faculty_create'),
     path('faculties/<int:pk>/edit/', views.faculty_edit, name='faculty_edit'),
     path('faculties/<int:pk>/toggle-active/', views.faculty_toggle_active, name='faculty_toggle_active'),
+    path('faculties/<int:pk>/set-max/', views.faculty_set_max_students, name='faculty_set_max_students'),
     path('faculties/<int:pk>/delete/', views.faculty_delete, name='faculty_delete'),
     path('faculties/import/', views.faculty_import, name='faculty_import'),
     path('faculties/sample-csv/', views.faculty_sample_csv, name='faculty_sample_csv'),

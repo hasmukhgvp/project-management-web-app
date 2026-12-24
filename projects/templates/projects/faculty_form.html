@@ -30,6 +30,12 @@
         <label>Designation</label>
         {{ form.designation }}
       </div>
+      <div class="form-group">
+        <label>Max Students Ceiling (optional)</label>
+        {{ form.max_students }}
+        <small class="caption">Leave blank for automatic equal balance; set a number (e.g. 5 or 2) to allocate up to that limit first.</small>
+        {% if form.max_students.errors %}<div class="alert alert-danger">{{ form.max_students.errors }}</div>{% endif %}
+      </div>
     </div>
 
     <div class="form-group">

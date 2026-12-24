@@ -94,7 +94,9 @@
                   <div class="progress-track">
                     <div class="progress-fill" style="width: {% widthratio faculty.student_count max_load 100 %}%"></div>
                   </div>
-                  <strong>{{ faculty.student_count }}</strong>
+                  <strong>
+                    {{ faculty.student_count }}{% if faculty.max_students is not None %} / {{ faculty.max_students }}{% endif %}
+                  </strong>
                 </div>
               </td>
             </tr>

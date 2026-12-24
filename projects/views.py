@@ -541,6 +541,32 @@ def faculty_toggle_active(request, pk):
 
 @permission_required('coordinator.access')
 @require_POST
+def faculty_set_max_students(request, pk):
+    """Set or clear a faculty member's max_students ceiling inline."""
+    faculty = get_object_or_404(Faculty, pk=pk)
+    denied = _check_dept_access(request, faculty.department_id)
+    if denied:
+        return denied
+    raw_val = (request.POST.get('max_students') or '').strip()
+    if not raw_val:
+        faculty.max_students = None
+        faculty.save(update_fields=['max_students'])
+        messages.info(request, f'Cleared max student limit for {faculty.name} (auto-balance).')
+    else:
+        try:
+            limit = int(raw_val)
+            if limit < 0:
+                raise ValueError
+            faculty.max_students = limit
+            faculty.save(update_fields=['max_students'])
+            messages.success(request, f'Set max students for {faculty.name} to {limit}.')
+        except ValueError:
+            messages.error(request, 'Max students must be a whole number (0 or greater), or blank for auto.')
+    return redirect(request.POST.get('next') or 'projects:faculty_list')
+
+
+@permission_required('coordinator.access')
+@require_POST
 def faculty_delete(request, pk):
     """Delete a faculty profile."""
     faculty = get_object_or_404(Faculty, pk=pk)
@@ -819,7 +845,7 @@ def faculty_import(request):
         sample_url_name='projects:faculty_sample_csv',
         sample_xlsx_url_name='projects:faculty_sample_xlsx',
         back_url_name='projects:faculty_list',
-        expected_columns='employee_id, name, department, email, designation, specializations, is_active',
+        expected_columns='employee_id, name, department, email, designation, max_students, specializations, is_active',
     )
 
 
