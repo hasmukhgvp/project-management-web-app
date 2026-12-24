@@ -49,6 +49,7 @@ urlpatterns = [
     path('students/sample-xlsx/', views.student_sample_xlsx, name='student_sample_xlsx'),
 
     path('allocate/', views.allocation_panel, name='allocation_panel'),
+    path('allocate/clear-allocations/', views.clear_all_allocations, name='clear_all_allocations'),
     path('allocate/clear-history/', views.clear_allocation_history, name='clear_allocation_history'),
     path('allocate/send-emails/', views.send_allocation_emails_view, name='send_allocation_emails'),
     path('allocate/export-csv/', views.export_allocations_csv, name='export_allocations_csv'),

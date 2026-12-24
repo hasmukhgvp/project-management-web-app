@@ -1025,6 +1025,35 @@ def send_allocation_emails_view(request):
 
 @permission_required('coordinator.access')
 @require_POST
+def clear_all_allocations(request):
+    """Clear all faculty assignments (including locked) for the selected/scoped department."""
+    is_scoped, scoped_dept = _scoped_context(request)
+    if is_scoped and scoped_dept is None:
+        messages.error(request, 'No department is assigned to your account.')
+        return redirect('projects:dashboard')
+
+    dept, selected_dept = _selected_department(request)
+    if dept is None and Department.objects.filter(is_active=True).exists():
+        messages.error(request, 'Please select a specific department before removing allocations.')
+        return redirect('projects:allocation_panel')
+
+    qs = Student.objects.filter(department=dept) if dept else Student.objects.all()
+    cleared_count = qs.filter(Q(assigned_faculty__isnull=False) | Q(is_locked=True)).update(
+        assigned_faculty=None,
+        allocation_status=Student.AllocationStatus.UNASSIGNED,
+        is_locked=False,
+    )
+    scope_text = f' for {dept.code}' if dept else ''
+    messages.success(request, f'Removed allocations for {cleared_count} student(s){scope_text}.')
+
+    target_url = reverse('projects:allocation_panel')
+    if selected_dept:
+        target_url = f'{target_url}?dept={selected_dept}'
+    return redirect(target_url)
+
+
+@permission_required('coordinator.access')
+@require_POST
 def clear_allocation_history(request):
     """Delete recorded AllocationRun history (scoped to department when selected or HOD)."""
     is_scoped, scoped_dept = _scoped_context(request)

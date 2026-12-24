@@ -947,6 +947,48 @@ class GVPAuthAndRBACTests(TestCase):
         self.client.post(reverse('projects:clear_allocation_history'))
         self.assertEqual(AllocationRun.objects.count(), 0)
 
+    def test_remove_all_allocations_respects_department_scoping(self):
+        cs = Department.objects.create(code='CS', name='Computer Science')
+        math = Department.objects.create(code='MATH', name='Mathematics')
+        hod_role = ensure_role('HOD')
+        hod_cs = get_user_model().objects.create_user(
+            username='hod.cs',
+            email='hod.cs@gujaratvidyapith.org',
+            password='pw123456',
+            role=hod_role,
+            department=cs,
+        )
+
+        f_cs = Faculty.objects.create(employee_id='CS-F1', name='CS Prof', department=cs, is_active=True)
+        f_math = Faculty.objects.create(employee_id='M-F1', name='Math Prof', department=math, is_active=True)
+
+        s_cs_locked = Student.objects.create(
+            enrollment_no='CS01',
+            name='CS Locked',
+            department=cs,
+            assigned_faculty=f_cs,
+            allocation_status=Student.AllocationStatus.MANUAL,
+            is_locked=True,
+        )
+        s_math = Student.objects.create(
+            enrollment_no='M01',
+            name='Math Assigned',
+            department=math,
+            assigned_faculty=f_math,
+            allocation_status=Student.AllocationStatus.MATCHED,
+            is_locked=False,
+        )
+
+        # HOD of CS removes all CS allocations (including locked) without touching Math
+        self.client.force_login(hod_cs)
+        self.client.post(reverse('projects:clear_all_allocations'))
+        s_cs_locked.refresh_from_db()
+        s_math.refresh_from_db()
+        self.assertIsNone(s_cs_locked.assigned_faculty)
+        self.assertEqual(s_cs_locked.allocation_status, Student.AllocationStatus.UNASSIGNED)
+        self.assertFalse(s_cs_locked.is_locked)
+        self.assertEqual(s_math.assigned_faculty, f_math)
+
     def test_user_admin_form_hashes_password(self):
         form = UserAdminForm(data={
             'username': 'admin_created',

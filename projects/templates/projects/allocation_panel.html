@@ -63,6 +63,16 @@
         ✉️ Send Allocation Emails ({{ assigned_count }} assigned)
       </button>
     </form>
+
+    <form method="post" action="{% url 'projects:clear_all_allocations' %}" style="margin-top:0.6rem;">
+      {% csrf_token %}
+      {% if selected_dept %}<input type="hidden" name="dept" value="{{ selected_dept }}" />{% endif %}
+      <button type="submit" class="btn btn-danger btn-block"
+        {% if assigned_count == 0 %}disabled{% endif %}
+        onclick="return confirm('Remove ALL faculty allocations (including locked ones){% if current_dept %} in {{ current_dept.code }}{% endif %}? All students will become Unassigned.');">
+        🧹 Remove All Allocations ({{ assigned_count }})
+      </button>
+    </form>
   </div>
 
   <div class="card">
